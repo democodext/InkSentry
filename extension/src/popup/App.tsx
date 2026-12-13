@@ -809,6 +809,22 @@ export function App({
 
   async function handleDocumentUpload(file: File | undefined) {
     if (!file) return;
+    const ext = file.name.includes(".") ? `.${file.name.split(".").pop()?.toLowerCase() ?? ""}` : "";
+    const allowedExts = new Set([".pdf", ".txt", ".docx", ".jpg", ".jpeg", ".png"]);
+    if (!allowedExts.has(ext)) {
+      setErrorBanner(
+        "Unsupported file format. Upload PDF, JPG, JPEG, PNG, DOCX, or TXT files.",
+      );
+      return;
+    }
+    if (file.size <= 0) {
+      setErrorBanner("Uploaded file is empty (0 bytes).");
+      return;
+    }
+    if (file.size > 5 * 1024 * 1024) {
+      setErrorBanner("Uploaded file exceeds the 5 MB limit.");
+      return;
+    }
     const snapTabId = activeTabRef.current.id;
     const snapTabUrl = activeTabRef.current.url;
     await runTrackedScan(

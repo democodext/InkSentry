@@ -3,8 +3,11 @@
 from __future__ import annotations
 
 from datetime import datetime, timezone
-from typing import Literal
+from typing import TYPE_CHECKING, Literal
 from uuid import UUID, uuid4
+
+if TYPE_CHECKING:
+    from app.schemas.document_research import DocumentVerificationDTO
 
 from pydantic import AliasChoices, BaseModel, ConfigDict, Field, field_validator
 
@@ -307,16 +310,32 @@ class EmailAuthSummaryDTO(StrictSchema):
     alignment_notes: list[str] = Field(default_factory=list, max_length=15)
 
 
+class DocumentPageCoverageDTO(StrictSchema):
+    """Per-page extraction and OCR coverage telemetry."""
+
+    page_number: int = Field(ge=1)
+    method: Literal["native_text", "ocr", "native_plus_ocr", "docx_xml", "plain_text", "empty"]
+    extracted_chars: int = Field(ge=0)
+    ocr_confidence: float | None = Field(default=None, ge=0.0, le=1.0)
+    status: CheckCoverageStatus
+
+
 class DocumentAnalysisDTO(StrictSchema):
-    """Structured metadata and coverage report for uploaded PDF/text documents."""
+    """Structured metadata and coverage report for uploaded documents and images."""
 
     filename: str = Field(min_length=1, max_length=255)
-    document_type: Literal["pdf", "txt"]
+    document_type: Literal["pdf", "txt", "docx", "jpg", "jpeg", "png"]
     file_size_bytes: int = Field(ge=0)
     page_count: int | None = Field(default=None, ge=0)
     extracted_chars: int = Field(ge=0)
     extraction_coverage: Literal["full", "partial", "empty"]
+    ocr_performed: bool = False
+    ocr_provider: str | None = Field(default=None, max_length=64)
+    ocr_coverage: Literal["not_needed", "full", "partial", "unavailable", "failed"] = "not_needed"
+    ocr_confidence: float | None = Field(default=None, ge=0.0, le=1.0)
     extracted_urls_count: int = Field(default=0, ge=0)
+    qr_contents: list[str] = Field(default_factory=list, max_length=20)
+    page_coverage: list[DocumentPageCoverageDTO] = Field(default_factory=list, max_length=25)
     warnings: list[str] = Field(default_factory=list, max_length=20)
 
 
@@ -484,6 +503,8 @@ class CheckCoverageDTO(StrictSchema):
         "entity_verification",
         "email_authentication",
         "document_extraction",
+        "document_verification",
+        "live_research",
         "ai_extraction",
         "policy_engine",
     ]
@@ -506,6 +527,7 @@ class RiskReportResponse(StrictSchema):
     recruiter_verification: RecruiterVerificationDTO | None = None
     email_auth: EmailAuthSummaryDTO | None = None
     document_analysis: DocumentAnalysisDTO | None = None
+    document_verification: "DocumentVerificationDTO | None" = None
     findings: list[FindingDTO] = Field(default_factory=list, max_length=100)
     urls: list[UrlScanDTO] = Field(default_factory=list, max_length=20)
     checks_performed: list[str] = Field(default_factory=list, max_length=50)
@@ -612,3 +634,8 @@ class UserReportAssertionDTO(StrictSchema):
         if value.tzinfo is None:
             return value.replace(tzinfo=timezone.utc)
         return value.astimezone(timezone.utc)
+
+
+from app.schemas.document_research import DocumentVerificationDTO  # noqa: E402, F401
+
+RiskReportResponse.model_rebuild()

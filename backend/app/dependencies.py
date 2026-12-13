@@ -10,6 +10,14 @@ from app.adapters.ai.base import AIExtractionPort
 from app.adapters.ai.gemini_adapter import DEFAULT_GEMINI_MODEL, GeminiStructuredAdapter
 from app.adapters.ai.null_adapter import NullDeterministicAIAdapter
 from app.adapters.ai.openai_adapter import DEFAULT_OPENAI_MODEL, OpenAIStructuredAdapter
+from app.adapters.ocr.base import OCRProviderPort
+from app.adapters.ocr.null_adapter import NullUnavailableOCRAdapter
+from app.adapters.ocr.tesseract_adapter import TesseractOCRAdapter
+from app.adapters.ocr.vision_adapter import CloudVisionOCRAdapter
+from app.adapters.research.base import ResearchProvider
+from app.adapters.research.brave_adapter import BraveSearchResearchAdapter
+from app.adapters.research.null_adapter import NullResearchAdapter
+from app.adapters.research.tavily_adapter import TavilyResearchAdapter
 from app.adapters.threat_intel.base import ThreatIntelPort
 from app.adapters.threat_intel.phishtank_adapter import PhishTankAdapter
 from app.adapters.threat_intel.threatfox_adapter import ThreatFoxAdapter
@@ -34,10 +42,12 @@ from app.services.domain_dns import DomainDnsService
 from app.services.domain_reputation import DomainReputationService
 from app.services.email_auth import EmailAuthenticationService
 from app.services.redirect_analysis import RedirectAnalysisService
+from app.services.research_orchestrator import DocumentResearchOrchestrator
 from app.services.threat_intel import ThreatIntelService
 from app.services.url_normalization import UrlNormalizationService
 from app.storage.repositories import (
     SqliteGmailOAuthRepository,
+    SqliteResearchCacheRepository,
     SqliteScanMetadataRepository,
     SqliteThreatCacheRepository,
     SqliteThreatCorrelationRepository,
@@ -257,12 +267,61 @@ def get_email_orchestrator(request: Request) -> EmailAnalysisOrchestrator:
     return build_email_orchestrator(settings)
 
 
+def build_ocr_provider(settings: Settings) -> OCRProviderPort:
+    """Instantiate configured OCR provider, failing honestly when disabled/unavailable."""
+    if settings.ocr_provider == "tesseract":
+        return TesseractOCRAdapter()
+    if settings.ocr_provider == "cloud_vision":
+        api_key = settings.ocr_api_key.get_secret_value().strip() if settings.ocr_api_key else ""
+        return CloudVisionOCRAdapter(api_key=api_key)
+    return NullUnavailableOCRAdapter(
+        "OCR provider is disabled (INKSENTRY_OCR_PROVIDER=none); image-only text was not extracted."
+    )
+
+
 def get_document_extractor(request: Request) -> DocumentExtractionService:
-    """FastAPI dependency returning the PDF/TXT DocumentExtractionService."""
+    """FastAPI dependency returning the universal DocumentExtractionService."""
     settings: Settings = getattr(request.app.state, "settings", None) or get_settings()
     return DocumentExtractionService(
         max_document_bytes=settings.max_document_bytes,
         max_pdf_pages=settings.max_pdf_pages,
+        max_image_pixels=settings.max_image_pixels,
+        max_image_dimension=settings.max_image_dimension,
+        ocr_provider=build_ocr_provider(settings),
+        ocr_timeout_seconds=settings.ocr_timeout_seconds,
+        ocr_page_limit=settings.ocr_page_limit,
+    )
+
+
+def build_research_provider(settings: Settings) -> ResearchProvider:
+    """Instantiate configured live research provider with SSRF-guarded SafeHttpClient."""
+    safe_http = SafeHttpClient(
+        max_redirects=3,
+        connect_timeout_seconds=settings.ssrf_connect_timeout_seconds,
+        read_timeout_seconds=settings.research_timeout_seconds,
+        total_timeout_seconds=settings.ssrf_total_timeout_seconds,
+        max_response_bytes=settings.ssrf_max_response_bytes,
+    )
+    api_key = settings.research_api_key.get_secret_value().strip() if settings.research_api_key else ""
+    if settings.research_provider == "tavily" and api_key:
+        return TavilyResearchAdapter(api_key=api_key, safe_http_client=safe_http)
+    if settings.research_provider == "brave" and api_key:
+        return BraveSearchResearchAdapter(api_key=api_key, safe_http_client=safe_http)
+    return NullResearchAdapter(safe_http_client=safe_http)
+
+
+def get_document_research_orchestrator(request: Request) -> DocumentResearchOrchestrator:
+    """FastAPI dependency returning bounded DocumentResearchOrchestrator."""
+    settings: Settings = getattr(request.app.state, "settings", None) or get_settings()
+    return DocumentResearchOrchestrator(
+        research_provider=build_research_provider(settings),
+        url_pipeline=build_url_scan_pipeline(settings),
+        cache_repo=SqliteResearchCacheRepository(settings.sqlite_path),
+        max_queries=settings.research_max_queries,
+        max_results_per_query=settings.research_max_results_per_query,
+        timeout_seconds=settings.research_timeout_seconds,
+        concurrency=settings.research_concurrency,
+        cache_ttl_seconds=settings.research_cache_ttl_seconds,
     )
 
 

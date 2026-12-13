@@ -1,6 +1,6 @@
 # inkSentry — Digital Safety & Threat Intelligence Platform
 
-**Current Status:** **Phase 9 Complete — Advanced Threat Intelligence & Domain Reputation**
+**Current Status:** **Phase 9 Complete + Deep Document Intelligence Research (`feature/document-deep-intelligence`)**
 
 **inkSentry** is a universal digital safety platform combining a **Chrome/Edge Manifest V3 Side Panel extension** (`extension/`) and a **FastAPI modular monolith backend** (`backend/`). It analyzes suspicious URLs, phishing infrastructure, fake job and internship postings, recruitment emails, paid training/referral promotions, and offer documents with deterministic, evidence-first reporting.
 
@@ -21,8 +21,10 @@
   - `DynamicBrandIntelligenceEngine` detects typosquatting, Unicode confusables, deceptive subdomains, and hiring-lure impersonation beyond static brand allowlists, correlated with `CompanyVerificationService` and `RecruiterVerificationService`.
 - **Semantic Fraud & Opportunity Verification (`Phase 3 & Phase 7`):**
   - Context-aware page/message classification (`ContextClassifier`), `SemanticFraudAnalyzer`, `OpportunitySignalEngine`, and typed financial claim extraction (`program_fee`, `registration_fee`, `referral_reward`, `installment_schedule`, deposits, task-scam lures) with illustrative-example separation and strict evidence provenance.
-- **Email Authentication & Document Inspection (`Phase 4 & Phase 6`):**
-  - `EmailAuthenticationService` (`SPF`/`DKIM`/`DMARC` header inspection + DNS verification), optional read-only Gmail OAuth 2.0 PKCE integration (`gmail.readonly`, Fernet-encrypted `TokenVault`), and in-memory `.pdf`/`.txt` parsing (`DocumentExtractionService`, `<= 5 MB`, `<= 15` pages) with full URI annotation scanning.
+- **Email Authentication & Deep Document Verification (`Phase 4, 6 & Deep Intelligence`):**
+  - `EmailAuthenticationService` (`SPF`/`DKIM`/`DMARC` header inspection + DNS verification) and optional read-only Gmail OAuth 2.0 PKCE integration (`gmail.readonly`, Fernet-encrypted `TokenVault`).
+  - Universal in-memory document & image extraction (`DocumentExtractionService`): `.pdf` (text + scanned/image-only pages), `.jpg`, `.jpeg`, `.png`, `.docx`, and `.txt` with magic-byte, MIME, zip-bomb, and image decompression-bomb validation, `OCRProviderPort` (`TesseractOCRAdapter`, `CloudVisionOCRAdapter`, `NullUnavailableOCRAdapter`), and OpenCV QR decoding.
+  - Structured claim extraction (`DocumentClaimExtractor` with PII/Aadhaar scrubbing, prompt-injection defense, page/confidence provenance), bounded live public web research (`ResearchProvider`: `TavilyResearchAdapter`, `BraveSearchResearchAdapter`, `NullResearchAdapter` reporting `LIVE_RESEARCH_NOT_CONFIGURED`, SSRF-safe `SafeHttpClient` retrieval, SQLite `research_cache`), and deterministic evidence correlation (`DocumentCorrelationEngine` + `RiskPolicyEngine`).
 - **Persistent Chrome/Edge Side Panel (`Stage 1 & 4.2.5–4.2.8`):**
   - Tab-scoped scan isolation, **Scan This Page**, **Scan This Link**, context-menu actions, manual message/email/PDF analysis, Light/Dark/System themes, and progressive disclosure (**Summary → View Full Evidence → Technical verification details**).
 
@@ -95,8 +97,10 @@ Invoke-RestMethod http://127.0.0.1:8000/api/v1/health
 ### Environment Templates
 - **Local Development:** [`backend/.env.example`](backend/.env.example) (defaults to `INKSENTRY_ENV=development`, local SQLite `./inksentry_meta.db`, and optional external keys disabled).
 - **Controlled Remote Hosting:** [`backend/.env.beta.example`](backend/.env.beta.example) enforces `INKSENTRY_ENV=production`, mandatory `INKSENTRY_TOKEN_HASH_PEPPER`, explicit `chrome-extension://<ID>` CORS allowlists, trusted reverse-proxy IPs (`INKSENTRY_TRUSTED_PROXY_IPS`), and per-tester tokens managed via `python -m app.cli_tokens`.
-- **Optional External Threat Intelligence & AI Keys:**
+- **Optional External Threat Intelligence, OCR, Research & AI Keys:**
   - `INKSENTRY_WEBRISK_API_KEY`, `INKSENTRY_URLHAUS_AUTH_KEY`, `INKSENTRY_THREATFOX_AUTH_KEY`, `INKSENTRY_PHISHTANK_API_KEY` (unconfigured by default; see [`THREAT_INTELLIGENCE.md`](THREAT_INTELLIGENCE.md)).
+  - **Document OCR (`INKSENTRY_OCR_PROVIDER`):** `none` by default (`tesseract` local binary or `cloud_vision` with `INKSENTRY_OCR_API_KEY`; note Cloud Vision incurs Google Cloud OCR billing beyond free tier).
+  - **Live Document Web Research (`INKSENTRY_RESEARCH_PROVIDER`):** `none` by default (explicitly reports `LIVE_RESEARCH_NOT_CONFIGURED`; supports `tavily` or `brave` via backend-only `INKSENTRY_RESEARCH_API_KEY`, subject to each provider's API subscription/rate limits).
   - `INKSENTRY_AI_PROVIDER` (`none` by default) and `INKSENTRY_AI_API_KEY` (optional structured extraction only; `RiskPolicyEngine` remains deterministic).
   - `INKSENTRY_GMAIL_CLIENT_ID`, `INKSENTRY_GMAIL_CLIENT_SECRET`, `INKSENTRY_GMAIL_TOKEN_ENCRYPTION_KEY` (unconfigured by default).
 

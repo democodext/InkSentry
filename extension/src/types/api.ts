@@ -349,15 +349,169 @@ export interface EmailAuthSummaryDTO {
   alignment_notes: string[];
 }
 
+export interface DocumentPageCoverageDTO {
+  page_number: number;
+  method: "native_text" | "ocr" | "native_plus_ocr" | "docx_xml" | "plain_text" | "empty";
+  extracted_chars: number;
+  ocr_confidence?: number | null;
+  status: CheckCoverageStatus;
+}
+
 export interface DocumentAnalysisDTO {
   filename: string;
-  document_type: "pdf" | "txt";
+  document_type: "pdf" | "txt" | "docx" | "jpg" | "jpeg" | "png";
   file_size_bytes: number;
   page_count: number | null;
   extracted_chars: number;
   extraction_coverage: "full" | "partial" | "empty";
+  ocr_performed?: boolean;
+  ocr_provider?: string | null;
+  ocr_coverage?: "not_needed" | "full" | "partial" | "unavailable" | "failed";
+  ocr_confidence?: number | null;
   extracted_urls_count: number;
+  qr_contents?: string[];
+  page_coverage?: DocumentPageCoverageDTO[];
   warnings: string[];
+}
+
+export interface ClaimProvenanceDTO {
+  claim_id: string;
+  field_name: string;
+  value: string;
+  source_text: string;
+  page_number?: number | null;
+  bounding_box?: number[] | null;
+  extraction_method: string;
+  ocr_confidence?: number | null;
+  claim_confidence: "high" | "medium" | "low";
+  is_ai_extracted: boolean;
+}
+
+export interface DocumentOrganizationClaimsDTO {
+  claimed_company_name?: string | null;
+  legal_company_name?: string | null;
+  company_domain?: string | null;
+  company_registration_number?: string | null;
+  country?: string | null;
+  jurisdiction?: string | null;
+  claimed_address?: string | null;
+  parent_organization?: string | null;
+}
+
+export interface DocumentIssuerClaimsDTO {
+  certificate_issuer?: string | null;
+  issuer_domain?: string | null;
+  issuer_designation?: string | null;
+  claimed_relationship?: string | null;
+  accreditation_or_licensing_body?: string | null;
+}
+
+export interface DocumentArtifactClaimsDTO {
+  document_type:
+    | "certificate"
+    | "offer_letter"
+    | "internship_letter"
+    | "experience_letter"
+    | "invoice_or_fee_receipt"
+    | "general_document";
+  certificate_or_reference_id?: string | null;
+  issue_date?: string | null;
+  expiry_date?: string | null;
+  recipient_name?: string | null;
+  signature_claims: string[];
+  qr_code_contents: string[];
+  embedded_urls: string[];
+  program_or_employment_details?: string | null;
+}
+
+export interface StructuredDocumentClaimsDTO {
+  organization: DocumentOrganizationClaimsDTO;
+  issuer: DocumentIssuerClaimsDTO;
+  document: DocumentArtifactClaimsDTO;
+  provenance: ClaimProvenanceDTO[];
+  pii_redacted_count: number;
+  prompt_injection_signals: string[];
+}
+
+export interface DocumentEvidenceItemDTO {
+  evidence_id: string;
+  claim_id: string;
+  source_type:
+    | "official_primary"
+    | "company_controlled"
+    | "independent_reputable"
+    | "user_review_or_complaint"
+    | "search_snippet"
+    | "unavailable_source"
+    | "url_scan";
+  source_name: string;
+  source_url?: string | null;
+  retrieved_at: string;
+  publication_date?: string | null;
+  extracted_fact: string;
+  matched_claim: string;
+  relationship: "supports" | "contradicts" | "inconclusive";
+  authority_level:
+    | "authoritative"
+    | "official_company"
+    | "reputable_third_party"
+    | "community_signal"
+    | "unverified_snippet"
+    | "unavailable";
+  confidence: "high" | "medium" | "low";
+  limitations: string[];
+  retrieval_status:
+    | "completed"
+    | "partial"
+    | "skipped"
+    | "unavailable"
+    | "failed"
+    | "record_not_found";
+}
+
+export interface VerificationQuestionResultDTO {
+  dimension: string;
+  question: string;
+  status: "verified" | "contradicted" | "unresolved" | "unavailable" | "manual_required";
+  summary: string;
+  source_urls: string[];
+  limitations: string[];
+}
+
+export interface ResearchSummaryDTO {
+  provider: string;
+  live_research_enabled: boolean;
+  live_research_status:
+    | "completed"
+    | "partial"
+    | "not_configured"
+    | "failed"
+    | "rate_limited"
+    | "timed_out";
+  queries_executed: number;
+  queries_budget: number;
+  official_sources_checked: number;
+  independent_sources_checked: number;
+  cache_hits: number;
+  status_reason: string;
+}
+
+export interface DocumentVerificationDTO {
+  verification_status: "VERIFIED" | "PARTIALLY VERIFIED" | "SUSPICIOUS" | "UNABLE TO VERIFY";
+  company_verification: VerificationStatus;
+  issuer_verification: VerificationStatus;
+  certificate_verification: VerificationStatus;
+  extracted_claims: StructuredDocumentClaimsDTO;
+  verification_questions: VerificationQuestionResultDTO[];
+  research_summary: ResearchSummaryDTO;
+  evidence: DocumentEvidenceItemDTO[];
+  verified_claims: string[];
+  contradictions: string[];
+  unresolved_claims: string[];
+  unavailable_checks: string[];
+  research_coverage: CheckCoverageDTO[];
+  limitations: string[];
+  checked_at: string;
 }
 
 export interface EmailAnalyzeRequest {
@@ -488,10 +642,14 @@ export type CheckCoverageCategory =
   | "threat_intel"
   | "dns_rdap"
   | "redirect_analysis"
+  | "domain_reputation"
+  | "campaign_correlation"
   | "content_analysis"
   | "entity_verification"
   | "email_authentication"
   | "document_extraction"
+  | "document_verification"
+  | "live_research"
   | "ai_extraction"
   | "policy_engine";
 
@@ -515,6 +673,7 @@ export interface RiskReportResponse {
   recruiter_verification?: RecruiterVerificationDTO | null;
   email_auth?: EmailAuthSummaryDTO | null;
   document_analysis?: DocumentAnalysisDTO | null;
+  document_verification?: DocumentVerificationDTO | null;
   findings: FindingDTO[];
   urls: UrlScanDTO[];
   checks_performed: string[];

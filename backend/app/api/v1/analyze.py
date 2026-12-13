@@ -11,6 +11,7 @@ from app.api.auth import AuthContext, require_client_auth
 from app.core.exceptions import AuthorizationError, ConsentRequiredError, PayloadTooLargeError
 from app.dependencies import (
     get_document_extractor,
+    get_document_research_orchestrator,
     get_email_orchestrator,
     get_opportunity_orchestrator,
     get_scan_metadata_repo,
@@ -30,6 +31,7 @@ from app.schemas.responses import (
 )
 from app.security.pii_scrubber import PIIScrubber
 from app.services.document_analysis import DocumentExtractionService, analyze_uploaded_document
+from app.services.research_orchestrator import DocumentResearchOrchestrator
 from app.storage.repositories import (
     SqliteScanMetadataRepository,
     SqliteUserAssertionRepository,
@@ -122,9 +124,12 @@ async def analyze_document(
     opportunity_orchestrator: OpportunityAnalysisOrchestrator = Depends(
         get_opportunity_orchestrator
     ),
+    research_orchestrator: DocumentResearchOrchestrator = Depends(
+        get_document_research_orchestrator
+    ),
     metadata_repo: SqliteScanMetadataRepository = Depends(get_scan_metadata_repo),
 ) -> RiskReportResponse:
-    """Analyze a user-uploaded PDF or TXT document in memory without storing raw file contents."""
+    """Analyze a user-uploaded document or image in memory without storing raw file contents."""
     if not consent_granted:
         raise ConsentRequiredError("Explicit user consent (consent_granted=true) is required.")
 
@@ -145,9 +150,11 @@ async def analyze_document(
     report = await analyze_uploaded_document(
         filename=file.filename or "document.pdf",
         raw_bytes=b"".join(chunks),
+        content_type=file.content_type,
         extractor=extractor,
         opportunity_orchestrator=opportunity_orchestrator,
         ai_consent=ai_consent,
+        research_orchestrator=research_orchestrator,
     )
     await bind_report_owner(metadata_repo, report, auth)
     return report
