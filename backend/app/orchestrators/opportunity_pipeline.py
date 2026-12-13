@@ -23,6 +23,7 @@ from app.extraction.opportunity_extractor import OpportunityExtractionService
 from app.opportunity_intel.company_verification import CompanyVerificationService
 from app.opportunity_intel.recruiter_verification import RecruiterVerificationService
 from app.opportunity_intel.signal_engine import OpportunitySignalEngine
+from app.opportunity_intel.ai_claim_findings import build_ai_claim_findings
 from app.orchestrators.url_pipeline import SharedUrlScanPipeline, SingleUrlExecution
 from app.risk.policy import CoverageTelemetry, RiskPolicyEngine
 from app.schemas.common import CheckCoverageStatus, ContextCategory, RiskStatus, VerificationStatus
@@ -57,6 +58,7 @@ class OpportunityAnalysisOrchestrator:
         ai_adapter: AIExtractionPort,
         metadata_repo: ScanMetadataRepositoryPort | None = None,
         ai_timeout_seconds: float = 6.0,
+        ai_semantic_v2: bool = False,
     ) -> None:
         self._classifier = classifier
         self._extractor = extractor
@@ -68,6 +70,7 @@ class OpportunityAnalysisOrchestrator:
         self._ai_adapter = ai_adapter
         self._metadata_repo = metadata_repo
         self._ai_timeout_seconds = ai_timeout_seconds
+        self._ai_semantic_v2 = ai_semantic_v2
 
     async def analyze_envelope(self, envelope: ContentEnvelope) -> RiskReportResponse:
         """Execute Stage 3 full pipeline: INGEST -> EXTRACT -> CLASSIFY -> VERIFY -> AGGREGATE -> REPORT."""
@@ -376,6 +379,24 @@ class OpportunityAnalysisOrchestrator:
             scanned_urls=scanned_url_dtos,
             ai_result=ai_result,
         )
+        if self._ai_semantic_v2 and ai_result is not None and ai_result.used_ai:
+            if ai_result.output is not None and ai_result.output.semantic_intent:
+                limitations.append(
+                    f"AI semantic intent: {ai_result.output.semantic_intent}"
+                )
+            post_offer_verified_onboarding = bool(extraction.claims.identity_data_requests) and all(
+                req.process_stage == "post_offer_verified_onboarding"
+                and req.proportionate
+                and req.independently_verifiable
+                for req in extraction.claims.identity_data_requests
+            )
+            opp_findings.extend(
+                build_ai_claim_findings(
+                    ai_result,
+                    now,
+                    post_offer_verified_onboarding=post_offer_verified_onboarding,
+                )
+            )
         checks_performed.append("opportunity_signal_rules")
         check_coverage.append(
             CheckCoverageDTO(

@@ -196,6 +196,7 @@ def build_opportunity_orchestrator(
         ai_adapter=build_ai_adapter(settings),
         metadata_repo=metadata_repo,
         ai_timeout_seconds=settings.ai_timeout_seconds,
+        ai_semantic_v2=settings.ai_semantic_v2,
     )
 
 

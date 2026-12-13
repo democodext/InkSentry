@@ -129,6 +129,7 @@ class Settings(BaseSettings):
     # External Threat-Intel & AI provider keys (kept empty unless configured)
     ai_provider: Literal["none", "openai", "gemini", "anthropic"] = "none"
     ai_api_key: SecretStr | None = None
+    ai_semantic_v2: bool = False
     webrisk_api_key: SecretStr | None = None
     urlhaus_auth_key: SecretStr | None = None
     threatfox_auth_key: SecretStr | None = None
