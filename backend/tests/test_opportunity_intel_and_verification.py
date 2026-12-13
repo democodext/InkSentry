@@ -22,8 +22,20 @@ from app.opportunity_intel.signal_engine import OpportunitySignalEngine
 from app.orchestrators.opportunity_pipeline import OpportunityAnalysisOrchestrator
 from app.orchestrators.url_pipeline import SharedUrlScanPipeline
 from app.risk.policy import RiskPolicyEngine
-from app.schemas.common import IngestionSource, InputType, RiskStatus, VerificationStatus
+from app.schemas.common import (
+    EvidenceStrength,
+    IngestionSource,
+    InputType,
+    RiskStatus,
+    Severity,
+    SourceType,
+    VerificationStatus,
+)
 from app.schemas.ingestion import ConsentMetadata, ContentEnvelope, SourceProvenance
+from app.opportunity_intel.user_content_hosts import (
+    DEFAULT_USER_CONTENT_HOSTING_RULES,
+    is_user_content_hosting_url,
+)
 from app.security.ssrf_guard import SafeHttpClient, make_dns_resolver
 from app.services.domain_dns import DnsRecordsSnapshot, DomainDnsService
 from app.services.redirect_analysis import RedirectAnalysisService
@@ -46,6 +58,45 @@ class _StaticDnsByHost:
 
 async def _public_dns(_host: str, _port: int) -> list[str]:
     return ["93.184.216.34"]
+
+
+def test_user_content_hosting_rules_are_configurable_and_cover_shared_hosts() -> None:
+    settings = Settings(
+        _env_file=None,
+        user_content_hosting_rules="forms.example.org/application",
+    )
+    assert settings.parsed_user_content_hosting_rules == ("forms.example.org/application",)
+
+    default_hosts = (
+        "https://sites.google.com/view/sample",
+        "https://docs.google.com/forms/d/e/sample",
+        "https://forms.gle/sample",
+        "https://drive.google.com/file/d/sample",
+        "https://person.github.io/project",
+        "https://person.blogspot.com/post",
+        "https://person.wixsite.com/site",
+        "https://person.weebly.com",
+        "https://person.notion.site/page",
+        "https://linktr.ee/sample",
+        "https://wa.me/1234567890",
+        "https://t.me/sample",
+    )
+    assert all(
+        is_user_content_hosting_url(url, DEFAULT_USER_CONTENT_HOSTING_RULES)
+        for url in default_hosts
+    )
+    assert not is_user_content_hosting_url(
+        "https://docs.google.com/document/d/sample",
+        DEFAULT_USER_CONTENT_HOSTING_RULES,
+    )
+    assert not is_user_content_hosting_url(
+        "https://google.com/",
+        DEFAULT_USER_CONTENT_HOSTING_RULES,
+    )
+    assert is_user_content_hosting_url(
+        "https://forms.example.org/application",
+        ("forms.example.org/application",),
+    )
 
 
 def _build_orchestrator(
@@ -125,6 +176,56 @@ def _build_orchestrator(
         risk_policy=RiskPolicyEngine(),
         ai_adapter=NullDeterministicAIAdapter(),
         metadata_repo=SqliteScanMetadataRepository(db_file),
+    )
+
+
+def test_user_content_host_does_not_corroborate_company_and_emits_one_weak_finding(
+    tmp_path: Path,
+) -> None:
+    orch = _build_orchestrator(tmp_path)
+    env = ContentEnvelope(
+        input_type=InputType.INTERNSHIP_OPPORTUNITY,
+        provenance=SourceProvenance(source=IngestionSource.MANUAL_PASTE),
+        consent=ConsentMetadata(consent_granted=True),
+        title="Software Engineering Internship - Google",
+        sender_email="jobs@google.com",
+        text_content=(
+            "Company: Google\nSoftware Engineering Internship. "
+            "Apply at https://sites.google.com/view/google-careers"
+        ),
+    )
+
+    report = asyncio.run(orch.analyze_envelope(env))
+
+    hosting_urls = [url for url in report.urls if "sites.google.com" in url.raw_url]
+    assert len(hosting_urls) == 1
+    assert hosting_urls[0].is_user_content_hosting is True
+    assert hosting_urls[0].destination_kind == "unknown_destination"
+    hosting_findings = [
+        finding for finding in report.findings
+        if finding.signal_code == "OPP_USER_CONTENT_HOSTING_LINK"
+    ]
+    assert len(hosting_findings) == 1
+    finding = hosting_findings[0]
+    assert finding.severity == Severity.LOW
+    assert finding.evidence_strength == EvidenceStrength.WEAK
+    assert finding.source_type == SourceType.DETERMINISTIC_RULE
+    assert finding.correlation_group == "application_destination"
+    assert finding.description == (
+        "This link points to a page anyone can create on a free hosting service, "
+        "so it does not show the organization published it."
+    )
+    assert not any(
+        claim.startswith("Application destination")
+        for claim in (report.company_verification.verified_claims if report.company_verification else [])
+    )
+    assert not any(
+        source == "app_dest:google.com"
+        for source in (report.company_verification.sources_checked if report.company_verification else [])
+    )
+    assert not any(
+        finding.signal_code == "OPP_GENERIC_FORM_APPLICATION"
+        for finding in report.findings
     )
 
 

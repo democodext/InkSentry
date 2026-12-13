@@ -463,6 +463,7 @@ class UrlScanDTO(StrictSchema):
         "third_party_form",
         "unknown_destination",
     ] | None = None
+    is_user_content_hosting: bool = False
     finding_codes: list[str] = Field(default_factory=list, max_length=50)
     reputation: DomainReputationDTO | None = None
     campaign_hints: list[ThreatCampaignHintDTO] = Field(default_factory=list, max_length=10)

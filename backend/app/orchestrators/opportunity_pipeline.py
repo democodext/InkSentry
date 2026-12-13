@@ -262,7 +262,12 @@ class OpportunityAnalysisOrchestrator:
         for ex in url_executions:
             u_dto = ex.url_dto
             dest_dom = (u_dto.final_domain or u_dto.registrable_domain or "").lower()
-            if claimed_dom and dest_dom == claimed_dom and u_dto.destination_kind == "unknown_destination":
+            if (
+                claimed_dom
+                and dest_dom == claimed_dom
+                and u_dto.destination_kind == "unknown_destination"
+                and not u_dto.is_user_content_hosting
+            ):
                 u_dto = u_dto.model_copy(update={"destination_kind": "official_portal"})
             scanned_url_dtos.append(u_dto)
 

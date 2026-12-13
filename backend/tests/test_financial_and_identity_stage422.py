@@ -302,7 +302,9 @@ def test_google_forms_legitimate_event_vs_fake_internship_vs_ambiguous_referral_
     assert event_rep.context_category == ContextCategory.EVENT_CONFIRMATION
     assert event_rep.status == RiskStatus.NO_KNOWN_THREAT_DETECTED
     assert not any(f.signal_code == "OPP_GENERIC_FORM_APPLICATION" for f in event_rep.findings)
+    assert sum(f.signal_code == "OPP_USER_CONTENT_HOSTING_LINK" for f in event_rep.findings) == 1
     assert event_rep.urls[0].destination_kind == "google_forms"
+    assert event_rep.urls[0].is_user_content_hosting is True
 
     # Case 11: Ambiguous referral promotion lacking verifiable organizer returns UNABLE_TO_VERIFY / NEEDS_VERIFICATION
     ambig_ref = ContentEnvelope(

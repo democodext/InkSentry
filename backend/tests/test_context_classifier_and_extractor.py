@@ -146,6 +146,19 @@ class TestOpportunityExtractionService:
         assert claims.claimed_company == "Acme Corp"
         assert claims.claimed_organization == "Acme Corp"
 
+    def test_company_name_prefix_does_not_make_slogan_suffix_a_company(self) -> None:
+        env = _envelope(
+            input_type=InputType.INTERNSHIP_OPPORTUNITY,
+            title="Software Internship - Acme Corp Summer",
+            text=".",
+            sender_email="jobs@acme-corp.example",
+        )
+
+        claims = OpportunityExtractionService().extract(env).claims
+
+        assert claims.claimed_company is None
+        assert claims.claimed_organization == "Acme-corp"
+
     def test_extracts_entities_with_provenance_and_leaves_missing_as_none(self) -> None:
         extractor = OpportunityExtractionService()
         env = _envelope(

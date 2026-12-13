@@ -475,6 +475,7 @@ export interface UrlScanDTO {
     | "third_party_form"
     | "unknown_destination"
     | null;
+  is_user_content_hosting?: boolean;
   finding_codes: string[];
   reputation?: DomainReputationDTO | null;
   campaign_hints?: ThreatCampaignHintDTO[];

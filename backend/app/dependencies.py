@@ -150,6 +150,7 @@ def build_url_scan_pipeline(settings: Settings) -> SharedUrlScanPipeline:
         reputation_service=reputation_service,
         risk_policy=RiskPolicyEngine(),
         metadata_repo=metadata_repo,
+        user_content_hosting_rules=settings.parsed_user_content_hosting_rules,
     )
 
 

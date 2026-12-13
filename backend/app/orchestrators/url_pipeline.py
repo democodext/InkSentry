@@ -18,8 +18,19 @@ from uuid import uuid4
 
 from app.core.exceptions import InputValidationError
 from app.opportunity_intel.brand_intelligence import RECOGNIZED_ATS_DOMAINS
+from app.opportunity_intel.user_content_hosts import (
+    DEFAULT_USER_CONTENT_HOSTING_RULES,
+    is_user_content_hosting_url,
+)
 from app.risk.policy import CoverageTelemetry, RiskPolicyEngine
-from app.schemas.common import CheckCoverageStatus, ContextCategory, RiskStatus
+from app.schemas.common import (
+    CheckCoverageStatus,
+    ContextCategory,
+    EvidenceStrength,
+    RiskStatus,
+    Severity,
+    SourceType,
+)
 from app.schemas.ingestion import ContentEnvelope
 from app.schemas.responses import (
     CheckCoverageDTO,
@@ -84,6 +95,7 @@ class SharedUrlScanPipeline:
         risk_policy: RiskPolicyEngine,
         reputation_service: DomainReputationService | None = None,
         metadata_repo: ScanMetadataRepositoryPort | None = None,
+        user_content_hosting_rules: tuple[str, ...] = DEFAULT_USER_CONTENT_HOSTING_RULES,
     ) -> None:
         self._normalizer = normalizer
         self._threat_intel = threat_intel
@@ -92,6 +104,7 @@ class SharedUrlScanPipeline:
         self._reputation = reputation_service or DomainReputationService()
         self._risk_policy = risk_policy
         self._metadata_repo = metadata_repo
+        self._user_content_hosting_rules = user_content_hosting_rules
 
     async def scan_single_url(
         self,
@@ -387,6 +400,39 @@ class SharedUrlScanPipeline:
                 )
             )
 
+        final_url = (
+            redir_result.final_url
+            if redir_result and redir_result.final_url
+            else normalized.normalized_url or normalized.raw_url
+        )
+        is_user_content_hosting = is_user_content_hosting_url(
+            normalized.normalized_url or normalized.raw_url,
+            self._user_content_hosting_rules,
+        ) or is_user_content_hosting_url(final_url, self._user_content_hosting_rules)
+        if is_user_content_hosting:
+            host = normalized.ascii_host or "configured user-content host"
+            checked_at = datetime.now(timezone.utc)
+            all_findings.append(
+                FindingDTO(
+                    signal_code="OPP_USER_CONTENT_HOSTING_LINK",
+                    title="Link Uses User-Created Hosting",
+                    description=(
+                        "This link points to a page anyone can create on a free hosting service, "
+                        "so it does not show the organization published it."
+                    ),
+                    severity=Severity.LOW,
+                    evidence_strength=EvidenceStrength.WEAK,
+                    source_type=SourceType.DETERMINISTIC_RULE,
+                    source_reference=f"URL_HOST:{host}",
+                    observed_at=checked_at,
+                    checked_at=checked_at,
+                    method="application_destination_check",
+                    verification_method="user_content_hosting_check",
+                    coverage=CheckCoverageStatus.COMPLETED,
+                    correlation_group="application_destination",
+                )
+            )
+
         dedup_limitations = list(dict.fromkeys(extra_limitations))
         evaluation = self._risk_policy.evaluate(
             findings=all_findings,
@@ -410,6 +456,7 @@ class SharedUrlScanPipeline:
             threat_intel_hits=combined_hits,
             url_status=evaluation.status,
             findings=evaluation.deduplicated_findings,
+            is_user_content_hosting=is_user_content_hosting,
         )
 
         return SingleUrlExecution(
@@ -497,6 +544,7 @@ class SharedUrlScanPipeline:
         threat_intel_hits: list[str],
         url_status: RiskStatus,
         findings: list[FindingDTO],
+        is_user_content_hosting: bool = False,
     ) -> UrlScanDTO:
         final_url = (
             redir_result.final_url
@@ -521,6 +569,7 @@ class SharedUrlScanPipeline:
             domain_age_days=dns_result.domain_age_days if dns_result else None,
             url_status=url_status,
             destination_kind=_classify_destination_kind(final_url, final_domain),  # type: ignore[arg-type]
+            is_user_content_hosting=is_user_content_hosting,
             finding_codes=[f.signal_code for f in findings],
             reputation=rep_result.reputation if rep_result else None,
             campaign_hints=rep_result.campaign_hints if rep_result else [],

@@ -133,7 +133,7 @@ def test_email_slogan_subject_uses_corporate_sender_domain_when_ai_disabled(
 
         report = await email_orch.analyze_email(envelope)
 
-        assert report.claims.claimed_company == "Apnacareer"
+        assert report.claims.claimed_company is None
         assert report.claims.claimed_organization == "Apnacareer"
         assert report.claims.claimed_company_domain == "apnacareer.co.in"
 
