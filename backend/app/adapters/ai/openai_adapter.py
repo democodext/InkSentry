@@ -9,6 +9,7 @@ from pydantic import ValidationError
 
 from app.adapters.ai.base import AIAnalysisResult
 from app.ai.claim_verifier import verify_claims
+from app.ai.claim_validation import validate_ai_claims
 from app.ai.provider_errors import provider_http_error_reason
 from app.ai.semantic_prompt import get_shared_task_instruction, strict_json_schema
 from app.schemas.ai_contracts import AI_PROMPT_VERSION, AIStructuredOpportunityOutput
@@ -126,6 +127,7 @@ class OpenAIStructuredAdapter:
                 prompt_version=AI_PROMPT_VERSION,
             )
 
+        dropped_invalid_claims = 0
         try:
             raw_json = resp.json()
             content_str = raw_json["choices"][0]["message"]["content"]
@@ -138,6 +140,9 @@ class OpenAIStructuredAdapter:
             )
             if forbidden:
                 raise ValueError(f"Forbidden AI output keys: {sorted(forbidden)}")
+            raw_claims = parsed_obj.get("claims")
+            if isinstance(raw_claims, list):
+                parsed_obj["claims"], dropped_invalid_claims = validate_ai_claims(raw_claims)
             validated = AIStructuredOpportunityOutput.model_validate(parsed_obj)
         except (KeyError, IndexError, TypeError, ValueError, ValidationError) as exc:
             return AIAnalysisResult(
@@ -149,7 +154,7 @@ class OpenAIStructuredAdapter:
                 prompt_version=AI_PROMPT_VERSION,
             )
 
-        verified_claims, dropped_claims = verify_claims(
+        verified_claims, dropped_unverified_claims = verify_claims(
             validated.claims,
             scrubbed.scrubbed_text,
         )
@@ -163,5 +168,5 @@ class OpenAIStructuredAdapter:
             injection_signals=envelope.injection_signals,
             scrubbed_text=scrubbed.scrubbed_text,
             prompt_version=AI_PROMPT_VERSION,
-            dropped_claims=dropped_claims,
+            dropped_claims=dropped_invalid_claims + dropped_unverified_claims,
         )

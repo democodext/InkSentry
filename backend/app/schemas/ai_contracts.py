@@ -15,6 +15,7 @@ from app.schemas.common import ContextCategory
 
 
 AI_PROMPT_VERSION = "sem-v2.1"
+MAX_AI_CLAIMS = 12
 
 
 class AIClaimType(StrEnum):
@@ -97,4 +98,4 @@ class AIStructuredOpportunityOutput(BaseModel):
         "unknown",
     ] | None = None
     evidence_summary: str | None = Field(default=None, max_length=600)
-    claims: list[AIClaim] = Field(default_factory=list, max_length=12)
+    claims: list[AIClaim] = Field(default_factory=list, max_length=MAX_AI_CLAIMS)

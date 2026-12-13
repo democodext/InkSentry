@@ -167,7 +167,7 @@ def test_provider_failures_return_unavailable_result(
         if failure == "timeout":
             raise httpx.ReadTimeout("synthetic transport timeout", request=request)
         if failure == "invalid_json":
-            return httpx.Response(200, content=b"{")
+            return httpx.Response(200, content=b"This response is not JSON.")
         return _successful_response(provider, invalid_schema_content)
 
     if provider == "gemini":
@@ -198,21 +198,150 @@ def test_provider_failures_return_unavailable_result(
         assert expected_reason.lower() in actual_reason
 
 
+@pytest.mark.parametrize("provider", ["gemini", "openai"])
+def test_adapters_keep_valid_claim_and_drop_only_invalid_claim(
+    provider: str,
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    submitted_text = "Pay a Rs 1,500 registration fee today."
+    valid_claim = {
+        "claim_type": "FEE_DEMAND",
+        "evidence_quote": submitted_text,
+        "money_direction": "from_applicant",
+        "amount_text": "Rs 1,500",
+        "confidence": "high",
+    }
+    invalid_claim = {
+        "claim_type": "URGENCY_PRESSURE",
+        "evidence_quote": "X7Q",
+        "confidence": "high",
+    }
+    response_body = _successful_response(
+        provider,
+        json.dumps({"claims": [valid_claim, invalid_claim]}),
+    )
+    if provider == "gemini":
+        adapter = GeminiStructuredAdapter(
+            "mock-credential",
+            transport=httpx.MockTransport(lambda _request: response_body),
+        )
+    else:
+        adapter = OpenAIStructuredAdapter(
+            "mock-credential",
+            transport=httpx.MockTransport(lambda _request: response_body),
+        )
+
+    result = asyncio.run(
+        adapter.analyze_untrusted_text(
+            text=submitted_text,
+            title=None,
+            timeout_seconds=1.0,
+        )
+    )
+
+    assert result.used_ai is True
+    assert result.output is not None
+    assert len(result.output.claims) == 1
+    assert result.output.claims[0].claim_type.value == "FEE_DEMAND"
+    assert result.dropped_claims == 1
+    assert "ai_claims_dropped count=1 error_types=string_too_short" in caplog.text
+    assert "X7Q" not in caplog.text
+    assert submitted_text not in caplog.text
+
+
+@pytest.mark.parametrize("provider", ["gemini", "openai"])
+def test_adapters_succeed_when_all_claims_are_invalid(provider: str) -> None:
+    output = {
+        "claims": [
+            {
+                "claim_type": "FEE_DEMAND",
+                "evidence_quote": "bad",
+                "confidence": "high",
+            },
+            {
+                "claim_type": "UNKNOWN",
+                "evidence_quote": "another evidence quote",
+                "confidence": "high",
+            },
+        ]
+    }
+    response_body = _successful_response(provider, json.dumps(output))
+    if provider == "gemini":
+        adapter = GeminiStructuredAdapter(
+            "mock-credential",
+            transport=httpx.MockTransport(lambda _request: response_body),
+        )
+    else:
+        adapter = OpenAIStructuredAdapter(
+            "mock-credential",
+            transport=httpx.MockTransport(lambda _request: response_body),
+        )
+
+    result = asyncio.run(
+        adapter.analyze_untrusted_text(
+            text="No matching evidence in this input.",
+            title=None,
+            timeout_seconds=1.0,
+        )
+    )
+
+    assert result.used_ai is True
+    assert result.output is not None
+    assert result.output.claims == []
+    assert result.dropped_claims == 2
+
+
+@pytest.mark.parametrize("provider", ["gemini", "openai"])
+def test_adapters_cap_valid_claims_after_filtering(provider: str) -> None:
+    repeated_claim = {
+        "claim_type": "FEE_DEMAND",
+        "evidence_quote": "Pay a registration fee today",
+        "money_direction": "from_applicant",
+        "amount_text": None,
+        "confidence": "medium",
+    }
+    response_body = _successful_response(
+        provider,
+        json.dumps(
+            {
+                "claims": [
+                    {"claim_type": "FEE_DEMAND", "evidence_quote": "bad", "confidence": "high"},
+                    *[repeated_claim for _ in range(13)],
+                ]
+            }
+        ),
+    )
+    if provider == "gemini":
+        adapter = GeminiStructuredAdapter(
+            "mock-credential",
+            transport=httpx.MockTransport(lambda _request: response_body),
+        )
+    else:
+        adapter = OpenAIStructuredAdapter(
+            "mock-credential",
+            transport=httpx.MockTransport(lambda _request: response_body),
+        )
+
+    result = asyncio.run(
+        adapter.analyze_untrusted_text(
+            text="Pay a registration fee today.",
+            title=None,
+            timeout_seconds=1.0,
+        )
+    )
+
+    assert result.used_ai is True
+    assert result.output is not None
+    assert len(result.output.claims) == 12
+    assert result.dropped_claims == 2
+
+
 def test_gemini_validation_error_reports_only_field_and_error_type() -> None:
     submitted_text = "Synthetic submission text that must not appear in diagnostics."
-    invalid_value = "unsupported-money-direction"
+    invalid_value = "not-a-context-category"
 
     def _handler(_request: httpx.Request) -> httpx.Response:
-        output = {
-            "claims": [
-                {
-                    "claim_type": "FEE_DEMAND",
-                    "evidence_quote": "Pay a fee today",
-                    "money_direction": invalid_value,
-                    "confidence": "high",
-                }
-            ]
-        }
+        output = {"claims": [], "suggested_category": invalid_value}
         return httpx.Response(
             200,
             json={
@@ -236,7 +365,7 @@ def test_gemini_validation_error_reports_only_field_and_error_type() -> None:
 
     assert result.used_ai is False
     assert result.error_reason == (
-        "AI output validation failed: claims.0.money_direction: literal_error"
+        "AI output validation failed: suggested_category: enum"
     )
     assert invalid_value not in result.error_reason
     assert submitted_text not in result.error_reason
