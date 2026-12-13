@@ -51,3 +51,8 @@ desktop.ini
 .idea/
 *.tmp
 *.bak
+
+# Phase 10 baseline/evaluation reports
+evaluation/reports/phase10_*_results.csv
+evaluation/reports/phase10_*_stress.csv
+evaluation/reports/phase10_*_summary.json

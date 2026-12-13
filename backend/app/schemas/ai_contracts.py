@@ -6,11 +6,43 @@ setting final risk statuses, invented sources, or tool invocations.
 
 from __future__ import annotations
 
+from enum import StrEnum
 from typing import Literal
 
 from pydantic import BaseModel, ConfigDict, Field
 
 from app.schemas.common import ContextCategory
+
+
+AI_PROMPT_VERSION = "sem-v2.1"
+
+
+class AIClaimType(StrEnum):
+    FEE_DEMAND = "FEE_DEMAND"
+    TASK_PAYMENT_DEMAND = "TASK_PAYMENT_DEMAND"
+    WITHDRAWAL_FEE = "WITHDRAWAL_FEE"
+    EQUIPMENT_PURCHASE_DEMAND = "EQUIPMENT_PURCHASE_DEMAND"
+    CHEQUE_OVERPAYMENT_REFUND = "CHEQUE_OVERPAYMENT_REFUND"
+    IDENTITY_DOC_REQUEST = "IDENTITY_DOC_REQUEST"
+    CREDENTIAL_REQUEST = "CREDENTIAL_REQUEST"
+    OFF_PLATFORM_CONTACT = "OFF_PLATFORM_CONTACT"
+    GUARANTEED_OUTCOME = "GUARANTEED_OUTCOME"
+    URGENCY_PRESSURE = "URGENCY_PRESSURE"
+    TASK_EARNINGS_PROMISE = "TASK_EARNINGS_PROMISE"
+    IMPERSONATION_CLAIM = "IMPERSONATION_CLAIM"
+
+
+class AIClaim(BaseModel):
+    """One evidence candidate emitted by a provider, never a risk verdict."""
+
+    model_config = ConfigDict(extra="forbid", str_strip_whitespace=True)
+
+    claim_type: AIClaimType
+    evidence_quote: str = Field(min_length=8, max_length=300)
+    money_direction: Literal["from_applicant", "to_applicant", "unclear"] | None = None
+    amount_text: str | None = Field(default=None, max_length=40)
+    confidence: Literal["low", "medium", "high"]
+    language: str | None = Field(default=None, max_length=12)
 
 
 class AIStructuredOpportunityOutput(BaseModel):
@@ -43,3 +75,4 @@ class AIStructuredOpportunityOutput(BaseModel):
         "unknown",
     ] | None = None
     evidence_summary: str | None = Field(default=None, max_length=600)
+    claims: list[AIClaim] = Field(default_factory=list, max_length=12)

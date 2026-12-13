@@ -329,7 +329,20 @@ class SemanticFraudAnalyzer:
         else:
             process_stage = "unsolicited_initial" if (is_urgent or not claimed_company or envelope.input_type == InputType.DOCUMENT) else "unknown"
             proportionate = False
-            risk_level = "high" if (requests_high_risk_bank_doc or requests_multiple_sensitive or is_urgent or uses_telegram_or_wa or uses_free_webmail or ai_id_cues) else "medium"
+            risk_level = (
+                "high"
+                if (
+                    requested_items
+                    and (
+                        requests_high_risk_bank_doc
+                        or requests_multiple_sensitive
+                        or is_urgent
+                        or uses_telegram_or_wa
+                        or uses_free_webmail
+                    )
+                )
+                else "medium"
+            )
             purpose = "Unsolicited sensitive identity/bank document collection"
 
         source_span = " | ".join(hit_spans[:2])[:380] if hit_spans else text[:240]
@@ -521,7 +534,7 @@ class SemanticFraudAnalyzer:
                     add_signal(
                         "telegram_task_recruitment",
                         cue,
-                        Severity.HIGH,
+                        Severity.MEDIUM,
                         cue,
                         method="ai_structured",
                         confidence="medium",
@@ -531,7 +544,7 @@ class SemanticFraudAnalyzer:
                     add_signal(
                         "withdrawal_restriction",
                         cue,
-                        Severity.HIGH,
+                        Severity.MEDIUM,
                         cue,
                         method="ai_structured",
                         confidence="medium",
@@ -541,7 +554,7 @@ class SemanticFraudAnalyzer:
                     add_signal(
                         "pay_to_unlock_task",
                         cue,
-                        Severity.HIGH,
+                        Severity.MEDIUM,
                         cue,
                         method="ai_structured",
                         confidence="medium",

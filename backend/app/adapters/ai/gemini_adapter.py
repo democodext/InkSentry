@@ -8,20 +8,13 @@ import httpx
 from pydantic import ValidationError
 
 from app.adapters.ai.base import AIAnalysisResult
-from app.schemas.ai_contracts import AIStructuredOpportunityOutput
+from app.ai.claim_verifier import verify_claims
+from app.ai.semantic_prompt import gemini_response_schema, get_shared_task_instruction
+from app.schemas.ai_contracts import AI_PROMPT_VERSION, AIStructuredOpportunityOutput
 from app.security.pii_scrubber import PIIScrubber
 from app.security.prompt_defense import PromptDefenseBoundary
 
-_TASK_INSTRUCTION = (
-    "Extract job/internship opportunity claims, semantic fraud paraphrases, and manipulation cues into JSON with keys: "
-    "suggested_category, claimed_company, claimed_company_domain, role_title, work_mode, "
-    "stipend_or_salary, recruiter_name, contact_channels, requested_actions, "
-    "manipulation_signals, contradiction_notes, semantic_fee_paraphrases, task_scam_cues, "
-    "identity_harvest_cues, semantic_intent, evidence_summary. "
-    "Recognize paraphrases (e.g. seat reservation charges, onboarding contributions, pay-to-unlock tasks, "
-    "withdrawal fees, unnecessary Aadhaar/PAN/passbook demands) and mixed Hindi/English text. "
-    "Use null for unknown fields. Never invent verification sources or risk status."
-)
+_TASK_INSTRUCTION = get_shared_task_instruction()
 
 
 class GeminiStructuredAdapter:
@@ -69,6 +62,8 @@ class GeminiStructuredAdapter:
                 provider=self.provider_name,
                 injection_signals=envelope.injection_signals,
                 error_reason="Gemini API key is not configured.",
+                scrubbed_text=scrubbed.scrubbed_text,
+                prompt_version=AI_PROMPT_VERSION,
             )
 
         endpoint = (
@@ -80,6 +75,7 @@ class GeminiStructuredAdapter:
             "generationConfig": {
                 "temperature": 0,
                 "responseMimeType": "application/json",
+                "responseSchema": gemini_response_schema(),
             },
         }
 
@@ -99,6 +95,8 @@ class GeminiStructuredAdapter:
                 provider=self.provider_name,
                 injection_signals=envelope.injection_signals,
                 error_reason="Gemini request timed out.",
+                scrubbed_text=scrubbed.scrubbed_text,
+                prompt_version=AI_PROMPT_VERSION,
             )
         except httpx.HTTPError as exc:
             return AIAnalysisResult(
@@ -106,6 +104,8 @@ class GeminiStructuredAdapter:
                 provider=self.provider_name,
                 injection_signals=envelope.injection_signals,
                 error_reason=f"Gemini HTTP error: {type(exc).__name__}",
+                scrubbed_text=scrubbed.scrubbed_text,
+                prompt_version=AI_PROMPT_VERSION,
             )
 
         if resp.status_code != 200:
@@ -114,6 +114,8 @@ class GeminiStructuredAdapter:
                 provider=self.provider_name,
                 injection_signals=envelope.injection_signals,
                 error_reason=f"Gemini returned HTTP {resp.status_code}.",
+                scrubbed_text=scrubbed.scrubbed_text,
+                prompt_version=AI_PROMPT_VERSION,
             )
 
         try:
@@ -134,11 +136,23 @@ class GeminiStructuredAdapter:
                 provider=self.provider_name,
                 injection_signals=envelope.injection_signals,
                 error_reason=f"AI output validation failed: {type(exc).__name__}",
+                scrubbed_text=scrubbed.scrubbed_text,
+                prompt_version=AI_PROMPT_VERSION,
             )
+
+        verified_claims, dropped_claims = verify_claims(
+            validated.claims,
+            scrubbed.scrubbed_text,
+        )
+        if verified_claims != validated.claims:
+            validated = validated.model_copy(update={"claims": verified_claims})
 
         return AIAnalysisResult(
             used_ai=True,
             provider=self.provider_name,
             output=validated,
             injection_signals=envelope.injection_signals,
+            scrubbed_text=scrubbed.scrubbed_text,
+            prompt_version=AI_PROMPT_VERSION,
+            dropped_claims=dropped_claims,
         )

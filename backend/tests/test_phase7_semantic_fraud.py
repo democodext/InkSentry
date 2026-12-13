@@ -11,6 +11,7 @@ from pathlib import Path
 import httpx
 
 from app.adapters.ai.gemini_adapter import GeminiStructuredAdapter
+from app.adapters.ai.mock_adapter import MockAIAdapter
 from app.adapters.ai.null_adapter import NullDeterministicAIAdapter
 from app.adapters.threat_intel.mock_adapter import MockThreatIntelAdapter
 from app.classification.context_classifier import ContextClassifier
@@ -23,8 +24,20 @@ from app.orchestrators.email_pipeline import EmailAnalysisOrchestrator
 from app.orchestrators.opportunity_pipeline import OpportunityAnalysisOrchestrator
 from app.orchestrators.url_pipeline import SharedUrlScanPipeline
 from app.risk.policy import RiskPolicyEngine
-from app.schemas.ai_contracts import AIStructuredOpportunityOutput
-from app.schemas.common import IngestionSource, InputType, RiskStatus, Severity
+from app.schemas.ai_contracts import (
+    AIClaim,
+    AIClaimType,
+    AI_PROMPT_VERSION,
+    AIStructuredOpportunityOutput,
+)
+from app.schemas.common import (
+    EvidenceStrength,
+    IngestionSource,
+    InputType,
+    RiskStatus,
+    Severity,
+    SourceType,
+)
 from app.schemas.ingestion import ConsentMetadata, ContentEnvelope, ExtractedLinkHint, SourceProvenance
 from app.security.ssrf_guard import SafeHttpClient, make_dns_resolver
 from app.services.document_analysis import DocumentExtractionService, analyze_uploaded_document
@@ -37,7 +50,7 @@ from app.storage.database import init_sqlite_schema
 from app.storage.repositories import SqliteThreatCacheRepository
 
 
-def _build_orchestrators(tmp_path: Path):
+def _build_orchestrators(tmp_path: Path, ai_adapter=None):
     db_path = str(tmp_path / "phase7_test.db")
     init_sqlite_schema(db_path)
 
@@ -82,7 +95,7 @@ def _build_orchestrators(tmp_path: Path):
         recruiter_verifier=RecruiterVerificationService(normalizer=norm, domain_dns=dns_svc),
         url_pipeline=url_pipe,
         risk_policy=RiskPolicyEngine(),
-        ai_adapter=NullDeterministicAIAdapter(),
+        ai_adapter=ai_adapter if ai_adapter is not None else NullDeterministicAIAdapter(),
     )
     email_orch = EmailAnalysisOrchestrator(
         email_auth_service=EmailAuthenticationService(dns_adapter=dns_adapter),
@@ -231,6 +244,151 @@ def test_telegram_task_scams_and_hinglish_fraud_vs_benign_hinglish(tmp_path: Pat
         )
         hi_legit_rep = await opp_orch.analyze_envelope(hinglish_legit)
         assert hi_legit_rep.status not in {RiskStatus.HIGH_RISK_SUSPICIOUS, RiskStatus.KNOWN_MALICIOUS}
+
+    asyncio.run(_run())
+
+
+def test_ai_claim_v2_schema_accepts_typed_claims_and_prompt_version() -> None:
+    claim = AIClaim(
+        claim_type=AIClaimType.FEE_DEMAND,
+        evidence_quote="Pay a 1,500 rupee seat reservation charge",
+        money_direction="from_applicant",
+        amount_text="₹1,500",
+        confidence="high",
+        language="en",
+    )
+    output = AIStructuredOpportunityOutput(claims=[claim])
+
+    assert AI_PROMPT_VERSION == "sem-v2.1"
+    assert output.claims == [claim]
+    assert output.claims[0].claim_type == AIClaimType.FEE_DEMAND
+
+
+def test_ai_claim_v2_schema_rejects_unknown_claim_type_and_extra_fields() -> None:
+    try:
+        AIClaim(
+            claim_type="UNKNOWN_CLAIM",
+            evidence_quote="A sufficiently long evidence quote",
+            confidence="high",
+        )
+    except ValueError:
+        pass
+    else:
+        raise AssertionError("Unknown AI claim type was accepted")
+
+    try:
+        AIClaim(
+            claim_type=AIClaimType.URGENCY_PRESSURE,
+            evidence_quote="Act immediately today",
+            confidence="high",
+            verdict="HIGH RISK",
+        )
+    except ValueError:
+        pass
+    else:
+        raise AssertionError("AI claim extra fields must be rejected")
+
+
+def test_ai_only_contradiction_is_weak_but_deterministic_contradiction_is_not(tmp_path: Path) -> None:
+    async def _run() -> None:
+        ai_orch, _ = _build_orchestrators(
+            tmp_path,
+            ai_adapter=MockAIAdapter(
+                output=AIStructuredOpportunityOutput(
+                    contradiction_notes=["The offer requires payment despite claiming no interview."]
+                )
+            ),
+        )
+        ai_report = await ai_orch.analyze_envelope(
+            ContentEnvelope(
+                input_type=InputType.TEXT,
+                provenance=SourceProvenance(source=IngestionSource.MANUAL_PASTE),
+                consent=ConsentMetadata(consent_granted=True),
+                text_content="The role description and schedule details use incompatible start dates.",
+            )
+        )
+        ai_contradiction = next(
+            (f for f in ai_report.findings if f.signal_code == "OPP_CONTRADICTORY_DETAILS"),
+            None,
+        )
+        assert ai_contradiction is not None
+        assert ai_contradiction.evidence_strength == EvidenceStrength.WEAK
+
+        deterministic_orch, _ = _build_orchestrators(tmp_path)
+        deterministic_report = await deterministic_orch.analyze_envelope(
+            ContentEnvelope(
+                input_type=InputType.TEXT,
+                provenance=SourceProvenance(source=IngestionSource.MANUAL_PASTE),
+                consent=ConsentMetadata(consent_granted=True),
+                text_content=(
+                    "Selected directly without interview. "
+                    "Pay a refundable onboarding contribution today; reply to hr@example.com."
+                ),
+            )
+        )
+        deterministic_contradiction = next(
+            (
+                f
+                for f in deterministic_report.findings
+                if f.signal_code == "OPP_CONTRADICTORY_DETAILS"
+            ),
+            None,
+        )
+        if deterministic_contradiction is not None:
+            assert deterministic_contradiction.evidence_strength != EvidenceStrength.WEAK
+
+    asyncio.run(_run())
+
+
+def test_ai_only_task_and_identity_cues_are_capped_at_needs_verification(tmp_path: Path) -> None:
+    async def _run() -> None:
+        task_output = AIStructuredOpportunityOutput(
+            task_scam_cues=["Telegram channel @daily123"]
+        )
+        task_orch, _ = _build_orchestrators(
+            tmp_path,
+            ai_adapter=MockAIAdapter(output=task_output),
+        )
+        task_env = ContentEnvelope(
+            input_type=InputType.TEXT,
+            provenance=SourceProvenance(source=IngestionSource.MANUAL_PASTE),
+            consent=ConsentMetadata(consent_granted=True),
+            text_content="Contact Telegram channel @daily123 for work.",
+        )
+        task_report = await task_orch.analyze_envelope(task_env)
+        task_finding = next(
+            (f for f in task_report.findings if f.signal_code == "SEM_TASK_OR_COERCION_SCAM"),
+            None,
+        )
+        assert task_report.status == RiskStatus.NEEDS_VERIFICATION
+        assert task_finding is not None
+        assert task_finding.source_type == SourceType.AI_EXTRACTOR
+        assert task_finding.severity == Severity.MEDIUM
+        assert task_finding.evidence_strength == EvidenceStrength.MODERATE
+
+        identity_output = AIStructuredOpportunityOutput(
+            identity_harvest_cues=["submit identity bundle at generic portal"]
+        )
+        identity_orch, _ = _build_orchestrators(
+            tmp_path,
+            ai_adapter=MockAIAdapter(output=identity_output),
+        )
+        identity_env = ContentEnvelope(
+            input_type=InputType.TEXT,
+            provenance=SourceProvenance(source=IngestionSource.MANUAL_PASTE),
+            consent=ConsentMetadata(consent_granted=True),
+            text_content="Please submit identity bundle at generic portal before the interview.",
+        )
+        identity_report = await identity_orch.analyze_envelope(identity_env)
+        identity_finding = next(
+            (f for f in identity_report.findings if f.signal_code == "OPP_EARLY_IDENTITY_DOC_REQUEST"),
+            None,
+        )
+        assert identity_report.status == RiskStatus.NEEDS_VERIFICATION
+        assert identity_finding is not None
+        assert identity_finding.source_type == SourceType.AI_EXTRACTOR
+        assert identity_finding.severity == Severity.MEDIUM
+        assert identity_finding.evidence_strength == EvidenceStrength.MODERATE
 
     asyncio.run(_run())
 
