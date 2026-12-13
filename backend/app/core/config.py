@@ -126,6 +126,22 @@ class Settings(BaseSettings):
     # Local SQLite metadata & cache path (never stores raw user bodies)
     sqlite_path: str = "./inksentry_meta.db"
 
+    # Document ingestion, OCR & live research controls
+    max_image_pixels: int = Field(default=20_000_000, ge=100_000, le=100_000_000)
+    max_image_dimension: int = Field(default=6000, ge=256, le=20_000)
+    ocr_provider: Literal["none", "tesseract", "cloud_vision"] = "none"
+    ocr_api_key: SecretStr | None = None
+    ocr_timeout_seconds: float = Field(default=8.0, gt=0.5, le=30.0)
+    ocr_page_limit: int = Field(default=5, ge=1, le=15)
+
+    research_provider: Literal["none", "tavily", "brave"] = "none"
+    research_api_key: SecretStr | None = None
+    research_max_queries: int = Field(default=4, ge=1, le=10)
+    research_max_results_per_query: int = Field(default=4, ge=1, le=10)
+    research_timeout_seconds: float = Field(default=5.0, gt=0.5, le=20.0)
+    research_concurrency: int = Field(default=2, ge=1, le=4)
+    research_cache_ttl_seconds: int = Field(default=1800, ge=60, le=86_400)
+
     # External Threat-Intel & AI provider keys (kept empty unless configured)
     ai_provider: Literal["none", "openai", "gemini", "anthropic"] = "none"
     ai_api_key: SecretStr | None = None
@@ -256,10 +272,28 @@ class Settings(BaseSettings):
                     "Production AI extraction requires a valid non-placeholder INKSENTRY_AI_API_KEY."
                 )
 
+        if self.ocr_provider == "cloud_vision":
+            ocr_key = self.ocr_api_key.get_secret_value().strip() if self.ocr_api_key else ""
+            if len(ocr_key) < 12 or _looks_like_placeholder_or_dev_secret(ocr_key):
+                raise ValueError(
+                    "Production Cloud Vision OCR requires a valid non-placeholder INKSENTRY_OCR_API_KEY."
+                )
+
+        if self.research_provider != "none":
+            res_key = self.research_api_key.get_secret_value().strip() if self.research_api_key else ""
+            if len(res_key) < 12 or _looks_like_placeholder_or_dev_secret(res_key):
+                raise ValueError(
+                    "Production live research requires a valid non-placeholder INKSENTRY_RESEARCH_API_KEY."
+                )
+
         for field_name, secret_obj in (
             ("INKSENTRY_WEBRISK_API_KEY", self.webrisk_api_key),
             ("INKSENTRY_URLHAUS_AUTH_KEY", self.urlhaus_auth_key),
+            ("INKSENTRY_THREATFOX_AUTH_KEY", self.threatfox_auth_key),
+            ("INKSENTRY_PHISHTANK_API_KEY", self.phishtank_api_key),
             ("INKSENTRY_AI_API_KEY", self.ai_api_key),
+            ("INKSENTRY_OCR_API_KEY", self.ocr_api_key),
+            ("INKSENTRY_RESEARCH_API_KEY", self.research_api_key),
         ):
             if secret_obj is not None:
                 val = secret_obj.get_secret_value().strip()

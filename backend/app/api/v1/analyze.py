@@ -144,6 +144,7 @@ async def analyze_document(
     report = await analyze_uploaded_document(
         filename=file.filename or "document.pdf",
         raw_bytes=b"".join(chunks),
+        content_type=file.content_type,
         extractor=extractor,
         opportunity_orchestrator=opportunity_orchestrator,
     )

@@ -307,16 +307,32 @@ class EmailAuthSummaryDTO(StrictSchema):
     alignment_notes: list[str] = Field(default_factory=list, max_length=15)
 
 
+class DocumentPageCoverageDTO(StrictSchema):
+    """Per-page extraction and OCR coverage telemetry."""
+
+    page_number: int = Field(ge=1)
+    method: Literal["native_text", "ocr", "native_plus_ocr", "docx_xml", "plain_text", "empty"]
+    extracted_chars: int = Field(ge=0)
+    ocr_confidence: float | None = Field(default=None, ge=0.0, le=1.0)
+    status: CheckCoverageStatus
+
+
 class DocumentAnalysisDTO(StrictSchema):
-    """Structured metadata and coverage report for uploaded PDF/text documents."""
+    """Structured metadata and coverage report for uploaded documents and images."""
 
     filename: str = Field(min_length=1, max_length=255)
-    document_type: Literal["pdf", "txt"]
+    document_type: Literal["pdf", "txt", "docx", "jpg", "jpeg", "png"]
     file_size_bytes: int = Field(ge=0)
     page_count: int | None = Field(default=None, ge=0)
     extracted_chars: int = Field(ge=0)
     extraction_coverage: Literal["full", "partial", "empty"]
+    ocr_performed: bool = False
+    ocr_provider: str | None = Field(default=None, max_length=64)
+    ocr_coverage: Literal["not_needed", "full", "partial", "unavailable", "failed"] = "not_needed"
+    ocr_confidence: float | None = Field(default=None, ge=0.0, le=1.0)
     extracted_urls_count: int = Field(default=0, ge=0)
+    qr_contents: list[str] = Field(default_factory=list, max_length=20)
+    page_coverage: list[DocumentPageCoverageDTO] = Field(default_factory=list, max_length=25)
     warnings: list[str] = Field(default_factory=list, max_length=20)
 
 

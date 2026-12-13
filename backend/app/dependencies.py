@@ -10,6 +10,10 @@ from app.adapters.ai.base import AIExtractionPort
 from app.adapters.ai.gemini_adapter import DEFAULT_GEMINI_MODEL, GeminiStructuredAdapter
 from app.adapters.ai.null_adapter import NullDeterministicAIAdapter
 from app.adapters.ai.openai_adapter import DEFAULT_OPENAI_MODEL, OpenAIStructuredAdapter
+from app.adapters.ocr.base import OCRProviderPort
+from app.adapters.ocr.null_adapter import NullUnavailableOCRAdapter
+from app.adapters.ocr.tesseract_adapter import TesseractOCRAdapter
+from app.adapters.ocr.vision_adapter import CloudVisionOCRAdapter
 from app.adapters.threat_intel.base import ThreatIntelPort
 from app.adapters.threat_intel.phishtank_adapter import PhishTankAdapter
 from app.adapters.threat_intel.threatfox_adapter import ThreatFoxAdapter
@@ -255,12 +259,29 @@ def get_email_orchestrator(request: Request) -> EmailAnalysisOrchestrator:
     return build_email_orchestrator(settings)
 
 
+def build_ocr_provider(settings: Settings) -> OCRProviderPort:
+    """Instantiate configured OCR provider, failing honestly when disabled/unavailable."""
+    if settings.ocr_provider == "tesseract":
+        return TesseractOCRAdapter()
+    if settings.ocr_provider == "cloud_vision":
+        api_key = settings.ocr_api_key.get_secret_value().strip() if settings.ocr_api_key else ""
+        return CloudVisionOCRAdapter(api_key=api_key)
+    return NullUnavailableOCRAdapter(
+        "OCR provider is disabled (INKSENTRY_OCR_PROVIDER=none); image-only text was not extracted."
+    )
+
+
 def get_document_extractor(request: Request) -> DocumentExtractionService:
-    """FastAPI dependency returning the PDF/TXT DocumentExtractionService."""
+    """FastAPI dependency returning the universal DocumentExtractionService."""
     settings: Settings = getattr(request.app.state, "settings", None) or get_settings()
     return DocumentExtractionService(
         max_document_bytes=settings.max_document_bytes,
         max_pdf_pages=settings.max_pdf_pages,
+        max_image_pixels=settings.max_image_pixels,
+        max_image_dimension=settings.max_image_dimension,
+        ocr_provider=build_ocr_provider(settings),
+        ocr_timeout_seconds=settings.ocr_timeout_seconds,
+        ocr_page_limit=settings.ocr_page_limit,
     )
 
 
