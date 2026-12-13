@@ -229,6 +229,7 @@ async def analyze_uploaded_document(
     raw_bytes: bytes,
     extractor: DocumentExtractionService,
     opportunity_orchestrator: OpportunityAnalysisOrchestrator,
+    ai_consent: bool = False,
 ) -> RiskReportResponse:
     """Extract document in memory and route through OpportunityAnalysisOrchestrator."""
     doc_payload = extractor.extract_from_bytes(filename=filename, raw_bytes=raw_bytes)
@@ -307,6 +308,7 @@ async def analyze_uploaded_document(
             consent_granted=True,
             consent_scope="on_demand_scan",
         ),
+        ai_consent=ai_consent,
         title=doc_payload.filename,
         text_content=doc_payload.extracted_text or None,
         extracted_links=[ExtractedLinkHint(url=u) for u in doc_payload.extracted_urls],

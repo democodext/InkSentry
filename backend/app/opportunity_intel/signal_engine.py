@@ -594,6 +594,8 @@ class OpportunitySignalEngine:
         # Unofficial generic form / application destination
         if classification.is_recruitment_related or (is_program_context and program_fees):
             for u in scanned_urls:
+                if u.is_user_content_hosting:
+                    continue
                 dest_domain = u.final_domain or u.registrable_domain
                 is_google_form = u.destination_kind == "google_forms" or dest_domain == "forms.gle" or (
                     dest_domain == "google.com" and u.final_url and "docs.google.com/forms" in u.final_url.lower()

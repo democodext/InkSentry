@@ -2,8 +2,10 @@
 
 from __future__ import annotations
 
+import asyncio
 from datetime import datetime, timezone
 
+from app.core.pipeline_timing import timed_await, timed_pipeline, timed_stage
 from app.orchestrators.opportunity_pipeline import OpportunityAnalysisOrchestrator
 from app.risk.policy import CoverageTelemetry, RiskPolicyEngine
 from app.schemas.common import CheckCoverageStatus, VerificationStatus
@@ -34,6 +36,7 @@ class EmailAnalysisOrchestrator:
         self._risk_policy = risk_policy
         self._metadata_repo = metadata_repo
 
+    @timed_pipeline("email")
     async def analyze_email(
         self,
         envelope: ContentEnvelope,
@@ -41,16 +44,23 @@ class EmailAnalysisOrchestrator:
         attachments: list[EmailAttachmentMetaDTO] | None = None,
     ) -> RiskReportResponse:
         """Run email authentication, opportunity/phishing extraction, URL scanning, and RiskPolicyEngine."""
-        auth_res = await self._email_auth.analyze(
-            sender_email=envelope.sender_email,
-            reply_to_email=envelope.reply_to_email,
-            raw_headers=envelope.raw_headers,
-            attachments=attachments,
+        auth_res, base_report = await asyncio.gather(
+            timed_await(
+                "email.authentication",
+                self._email_auth.analyze(
+                    sender_email=envelope.sender_email,
+                    reply_to_email=envelope.reply_to_email,
+                    raw_headers=envelope.raw_headers,
+                    attachments=attachments,
+                ),
+            ),
+            timed_await(
+                "email.opportunity_pipeline",
+                self._opportunity_orchestrator.analyze_envelope(envelope),
+            ),
         )
 
         # Reuse Stage 3 OpportunityAnalysisOrchestrator (which reuses Stage 2 SharedUrlScanPipeline)
-        base_report = await self._opportunity_orchestrator.analyze_envelope(envelope)
-
         combined_findings = list(base_report.findings) + list(auth_res.findings)
         checks_performed = list(dict.fromkeys(base_report.checks_performed + auth_res.checks_performed))
         checks_not_performed = list(
@@ -100,22 +110,23 @@ class EmailAnalysisOrchestrator:
             )
 
         # Re-evaluate final RiskStatus deterministically with merged findings via RiskPolicyEngine
-        evaluation = self._risk_policy.evaluate(
-            findings=combined_findings,
-            coverage=CoverageTelemetry(
-                checks_performed=checks_performed,
-                checks_not_performed=checks_not_performed,
-                critical_checks_failed=False,
-                extra_limitations=limitations,
-                context_category=base_report.context_category,
-                is_recruitment_related=(
-                    base_report.classification.is_recruitment_related
-                    if base_report.classification is not None
-                    else None
+        with timed_stage("email.policy_evaluation"):
+            evaluation = self._risk_policy.evaluate(
+                findings=combined_findings,
+                coverage=CoverageTelemetry(
+                    checks_performed=checks_performed,
+                    checks_not_performed=checks_not_performed,
+                    critical_checks_failed=False,
+                    extra_limitations=limitations,
+                    context_category=base_report.context_category,
+                    is_recruitment_related=(
+                        base_report.classification.is_recruitment_related
+                        if base_report.classification is not None
+                        else None
+                    ),
+                    check_coverage=email_cov,
                 ),
-                check_coverage=email_cov,
-            ),
-        )
+            )
 
         updated_summary = base_report.summary
         if evaluation.status != base_report.status:
@@ -180,13 +191,16 @@ class EmailAnalysisOrchestrator:
         )
 
         if self._metadata_repo is not None:
-            await self._metadata_repo.save_metadata(
-                ScanMetadataRecord(
-                    scan_id=str(final_report.scan_id),
-                    input_type=envelope.input_type.value,
-                    status=final_report.status.value,
-                    finding_codes=[f.signal_code for f in final_report.findings],
-                    checked_at=now.isoformat(),
+            await timed_await(
+                "email.metadata_write",
+                self._metadata_repo.save_metadata(
+                    ScanMetadataRecord(
+                        scan_id=str(final_report.scan_id),
+                        input_type=envelope.input_type.value,
+                        status=final_report.status.value,
+                        finding_codes=[f.signal_code for f in final_report.findings],
+                        checked_at=now.isoformat(),
+                    )
                 )
             )
 

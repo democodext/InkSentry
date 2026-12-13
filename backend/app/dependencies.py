@@ -150,6 +150,7 @@ def build_url_scan_pipeline(settings: Settings) -> SharedUrlScanPipeline:
         reputation_service=reputation_service,
         risk_policy=RiskPolicyEngine(),
         metadata_repo=metadata_repo,
+        user_content_hosting_rules=settings.parsed_user_content_hosting_rules,
     )
 
 
@@ -204,6 +205,7 @@ def build_opportunity_orchestrator(
         ai_adapter=ai_adapter if ai_adapter is not None else build_ai_adapter(settings),
         metadata_repo=metadata_repo,
         ai_timeout_seconds=settings.ai_timeout_seconds,
+        ai_budget_seconds=settings.ai_budget_seconds,
         ai_semantic_v2=settings.ai_semantic_v2,
     )
 

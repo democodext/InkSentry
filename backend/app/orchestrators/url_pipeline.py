@@ -17,9 +17,21 @@ from datetime import datetime, timezone
 from uuid import uuid4
 
 from app.core.exceptions import InputValidationError
+from app.core.pipeline_timing import timed_await, timed_pipeline, timed_stage, timed_url_scan
 from app.opportunity_intel.brand_intelligence import RECOGNIZED_ATS_DOMAINS
+from app.opportunity_intel.user_content_hosts import (
+    DEFAULT_USER_CONTENT_HOSTING_RULES,
+    is_user_content_hosting_url,
+)
 from app.risk.policy import CoverageTelemetry, RiskPolicyEngine
-from app.schemas.common import CheckCoverageStatus, ContextCategory, RiskStatus
+from app.schemas.common import (
+    CheckCoverageStatus,
+    ContextCategory,
+    EvidenceStrength,
+    RiskStatus,
+    Severity,
+    SourceType,
+)
 from app.schemas.ingestion import ContentEnvelope
 from app.schemas.responses import (
     CheckCoverageDTO,
@@ -84,6 +96,7 @@ class SharedUrlScanPipeline:
         risk_policy: RiskPolicyEngine,
         reputation_service: DomainReputationService | None = None,
         metadata_repo: ScanMetadataRepositoryPort | None = None,
+        user_content_hosting_rules: tuple[str, ...] = DEFAULT_USER_CONTENT_HOSTING_RULES,
     ) -> None:
         self._normalizer = normalizer
         self._threat_intel = threat_intel
@@ -92,7 +105,9 @@ class SharedUrlScanPipeline:
         self._reputation = reputation_service or DomainReputationService()
         self._risk_policy = risk_policy
         self._metadata_repo = metadata_repo
+        self._user_content_hosting_rules = user_content_hosting_rules
 
+    @timed_url_scan
     async def scan_single_url(
         self,
         raw_url: str,
@@ -103,12 +118,13 @@ class SharedUrlScanPipeline:
         context_is_hiring: bool = False,
     ) -> SingleUrlExecution:
         """Execute Stage 2 URL checks on one URL without duplicating logic."""
-        normalized = self._normalizer.normalize(
-            raw_url,
-            claimed_company=claimed_company,
-            claimed_domain=claimed_domain,
-            context_is_hiring=context_is_hiring,
-        )
+        with timed_stage("normalize"):
+            normalized = self._normalizer.normalize(
+                raw_url,
+                claimed_company=claimed_company,
+                claimed_domain=claimed_domain,
+                context_is_hiring=context_is_hiring,
+            )
 
         if not normalized.is_valid and not normalized.findings:
             if raise_on_malformed:
@@ -225,12 +241,18 @@ class SharedUrlScanPipeline:
             assert normalized.normalized_url is not None
             assert normalized.ascii_host is not None
 
-            ti_task = self._threat_intel.check_url(
-                normalized.normalized_url,
-                normalized.registrable_domain or normalized.ascii_host,
+            ti_task = timed_await(
+                "threat_intel",
+                self._threat_intel.check_url(
+                    normalized.normalized_url,
+                    normalized.registrable_domain or normalized.ascii_host,
+                ),
             )
             dns_task = self._domain_dns.analyze(normalized)
-            redir_task = self._redirect_analysis.analyze(normalized)
+            redir_task = timed_await(
+                "redirect_trace",
+                self._redirect_analysis.analyze(normalized),
+            )
 
             ti_result, dns_result, redir_result = await asyncio.gather(
                 ti_task, dns_task, redir_task
@@ -248,17 +270,21 @@ class SharedUrlScanPipeline:
                 redir_result.final_url
                 and redir_result.final_url != normalized.normalized_url
             ):
-                final_norm = self._normalizer.normalize(
-                    redir_result.final_url,
-                    claimed_company=claimed_company,
-                    claimed_domain=claimed_domain,
-                    context_is_hiring=context_is_hiring,
-                )
+                with timed_stage("normalize"):
+                    final_norm = self._normalizer.normalize(
+                        redir_result.final_url,
+                        claimed_company=claimed_company,
+                        claimed_domain=claimed_domain,
+                        context_is_hiring=context_is_hiring,
+                    )
                 if final_norm.is_valid and final_norm.normalized_url and final_norm.ascii_host:
                     all_findings.extend(final_norm.findings)
-                    final_ti = await self._threat_intel.check_url(
-                        final_norm.normalized_url,
-                        final_norm.registrable_domain or final_norm.ascii_host,
+                    final_ti = await timed_await(
+                        "threat_intel",
+                        self._threat_intel.check_url(
+                            final_norm.normalized_url,
+                            final_norm.registrable_domain or final_norm.ascii_host,
+                        ),
                     )
                     all_findings.extend(final_ti.findings)
                     final_ti_hits.extend(final_ti.hits)
@@ -367,12 +393,15 @@ class SharedUrlScanPipeline:
             )
             critical_failed = ti_failed or dns_and_redir_failed or no_ti_and_dns_or_redir_failed
 
-            rep_result = await self._reputation.evaluate(
-                normalized=normalized,
-                dns_result=dns_result,
-                redir_result=redir_result,
-                ti_result=ti_result,
-                is_known_malicious_or_high_risk=bool(all_findings),
+            rep_result = await timed_await(
+                "domain_reputation",
+                self._reputation.evaluate(
+                    normalized=normalized,
+                    dns_result=dns_result,
+                    redir_result=redir_result,
+                    ti_result=ti_result,
+                    is_known_malicious_or_high_risk=bool(all_findings),
+                ),
             )
             all_findings.extend(rep_result.findings)
             extra_limitations.extend(rep_result.limitations)
@@ -387,19 +416,53 @@ class SharedUrlScanPipeline:
                 )
             )
 
-        dedup_limitations = list(dict.fromkeys(extra_limitations))
-        evaluation = self._risk_policy.evaluate(
-            findings=all_findings,
-            coverage=CoverageTelemetry(
-                checks_performed=checks_performed,
-                checks_not_performed=checks_not_performed,
-                critical_checks_failed=critical_failed,
-                extra_limitations=dedup_limitations,
-                context_category=ContextCategory.URL,
-                is_recruitment_related=False,
-                check_coverage=check_coverage,
-            ),
+        final_url = (
+            redir_result.final_url
+            if redir_result and redir_result.final_url
+            else normalized.normalized_url or normalized.raw_url
         )
+        is_user_content_hosting = is_user_content_hosting_url(
+            normalized.normalized_url or normalized.raw_url,
+            self._user_content_hosting_rules,
+        ) or is_user_content_hosting_url(final_url, self._user_content_hosting_rules)
+        if is_user_content_hosting:
+            host = normalized.ascii_host or "configured user-content host"
+            checked_at = datetime.now(timezone.utc)
+            all_findings.append(
+                FindingDTO(
+                    signal_code="OPP_USER_CONTENT_HOSTING_LINK",
+                    title="Link Uses User-Created Hosting",
+                    description=(
+                        "This link points to a page anyone can create on a free hosting service, "
+                        "so it does not show the organization published it."
+                    ),
+                    severity=Severity.LOW,
+                    evidence_strength=EvidenceStrength.WEAK,
+                    source_type=SourceType.DETERMINISTIC_RULE,
+                    source_reference=f"URL_HOST:{host}",
+                    observed_at=checked_at,
+                    checked_at=checked_at,
+                    method="application_destination_check",
+                    verification_method="user_content_hosting_check",
+                    coverage=CheckCoverageStatus.COMPLETED,
+                    correlation_group="application_destination",
+                )
+            )
+
+        dedup_limitations = list(dict.fromkeys(extra_limitations))
+        with timed_stage("policy_evaluation"):
+            evaluation = self._risk_policy.evaluate(
+                findings=all_findings,
+                coverage=CoverageTelemetry(
+                    checks_performed=checks_performed,
+                    checks_not_performed=checks_not_performed,
+                    critical_checks_failed=critical_failed,
+                    extra_limitations=dedup_limitations,
+                    context_category=ContextCategory.URL,
+                    is_recruitment_related=False,
+                    check_coverage=check_coverage,
+                ),
+            )
 
         combined_hits = list(dict.fromkeys(ti_result.hits + final_ti_hits))
         url_dto = self._build_url_dto(
@@ -410,6 +473,7 @@ class SharedUrlScanPipeline:
             threat_intel_hits=combined_hits,
             url_status=evaluation.status,
             findings=evaluation.deduplicated_findings,
+            is_user_content_hosting=is_user_content_hosting,
         )
 
         return SingleUrlExecution(
@@ -424,6 +488,7 @@ class SharedUrlScanPipeline:
             status=evaluation.status,
         )
 
+    @timed_pipeline("url")
     async def analyze_envelope(self, envelope: ContentEnvelope) -> RiskReportResponse:
         """Execute Stage 2 URL threat-intelligence pipeline for a URL ContentEnvelope."""
         raw_url = envelope.primary_url
@@ -443,18 +508,19 @@ class SharedUrlScanPipeline:
         )
 
         # Retrieve policy recommended action cleanly
-        policy_eval = self._risk_policy.evaluate(
-            findings=execution.findings,
-            coverage=CoverageTelemetry(
-                checks_performed=execution.checks_performed,
-                checks_not_performed=execution.checks_not_performed,
-                critical_checks_failed=execution.critical_failed,
-                extra_limitations=execution.limitations,
-                context_category=ContextCategory.URL,
-                is_recruitment_related=False,
-                check_coverage=execution.check_coverage,
-            ),
-        )
+        with timed_stage("url.policy_evaluation"):
+            policy_eval = self._risk_policy.evaluate(
+                findings=execution.findings,
+                coverage=CoverageTelemetry(
+                    checks_performed=execution.checks_performed,
+                    checks_not_performed=execution.checks_not_performed,
+                    critical_checks_failed=execution.critical_failed,
+                    extra_limitations=execution.limitations,
+                    context_category=ContextCategory.URL,
+                    is_recruitment_related=False,
+                    check_coverage=execution.check_coverage,
+                ),
+            )
 
         report = RiskReportResponse(
             scan_id=scan_id,
@@ -497,6 +563,7 @@ class SharedUrlScanPipeline:
         threat_intel_hits: list[str],
         url_status: RiskStatus,
         findings: list[FindingDTO],
+        is_user_content_hosting: bool = False,
     ) -> UrlScanDTO:
         final_url = (
             redir_result.final_url
@@ -521,6 +588,7 @@ class SharedUrlScanPipeline:
             domain_age_days=dns_result.domain_age_days if dns_result else None,
             url_status=url_status,
             destination_kind=_classify_destination_kind(final_url, final_domain),  # type: ignore[arg-type]
+            is_user_content_hosting=is_user_content_hosting,
             finding_codes=[f.signal_code for f in findings],
             reputation=rep_result.reputation if rep_result else None,
             campaign_hints=rep_result.campaign_hints if rep_result else [],

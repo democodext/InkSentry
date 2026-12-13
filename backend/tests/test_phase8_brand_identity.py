@@ -22,7 +22,13 @@ from app.orchestrators.opportunity_pipeline import OpportunityAnalysisOrchestrat
 from app.orchestrators.url_pipeline import SharedUrlScanPipeline
 from app.risk.policy import RiskPolicyEngine
 from app.schemas.common import CheckCoverageStatus, IngestionSource, InputType, RiskStatus, VerificationStatus
-from app.schemas.ingestion import ConsentMetadata, ContentEnvelope, ExtractedLinkHint, SourceProvenance
+from app.schemas.ingestion import (
+    ConsentMetadata,
+    ContentEnvelope,
+    EmailAnalyzeRequest,
+    ExtractedLinkHint,
+    SourceProvenance,
+)
 from app.security.ssrf_guard import SafeHttpClient, make_dns_resolver
 from app.services.domain_dns import DnsRecordsSnapshot, DomainDnsService
 from app.services.email_auth import EmailAuthenticationService
@@ -112,6 +118,26 @@ def _build_phase8_bundle(tmp_path: Path, *, aged_days: int = 1200, with_ti: bool
         risk_policy=RiskPolicyEngine(),
     )
     return url_pipe, opp_orch, email_orch
+
+
+def test_email_slogan_subject_uses_corporate_sender_domain_when_ai_disabled(
+    tmp_path: Path,
+) -> None:
+    async def _run() -> None:
+        _, _, email_orch = _build_phase8_bundle(tmp_path, with_ti=False)
+        envelope = EmailAnalyzeRequest(
+            subject="Welcome to ApnaCareer - Your Summer Virtual Training Journey Starts Now",
+            body_text="We are inviting students to a summer internship program. Apply now.",
+            sender_email="internship@apnacareer.co.in",
+        ).to_content_envelope()
+
+        report = await email_orch.analyze_email(envelope)
+
+        assert report.claims.claimed_company is None
+        assert report.claims.claimed_organization == "Apnacareer"
+        assert report.claims.claimed_company_domain == "apnacareer.co.in"
+
+    asyncio.run(_run())
 
 
 def test_dynamic_brand_engine_catches_unlisted_typosquats_and_subdomains_without_similarity_overreach(

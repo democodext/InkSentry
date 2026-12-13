@@ -262,13 +262,20 @@ class CompanyVerificationService:
         )
         app_urls = scanned_urls or []
         has_third_party_form = any(
-            u.destination_kind in {"google_forms", "third_party_form"} for u in app_urls
+            u.is_user_content_hosting or u.destination_kind in {"google_forms", "third_party_form"}
+            for u in app_urls
         )
         has_official_portal = any(
-            u.destination_kind in {"official_portal", "enterprise_ats"} for u in app_urls
+            not u.is_user_content_hosting and u.destination_kind in {"official_portal", "enterprise_ats"}
+            for u in app_urls
         )
         has_aligned_ats = False
         for u in app_urls:
+            if u.is_user_content_hosting:
+                unverified_claims.append(
+                    "User-content hosting does not independently confirm organization ownership."
+                )
+                continue
             app_url_str = u.final_url or u.normalized_url or u.raw_url
             app_dom = u.final_domain or u.registrable_domain
             if not app_dom:

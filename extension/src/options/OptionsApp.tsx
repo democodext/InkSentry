@@ -58,6 +58,7 @@ export function OptionsApp() {
         apiToken: settings.apiToken.trim(),
         requestTimeoutMs: Math.round(timeoutMs),
         themeMode: settings.themeMode,
+        aiConsent: settings.aiConsent,
       };
       await saveSettings(next);
       setSettings(next);

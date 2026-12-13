@@ -116,6 +116,7 @@ async def analyze_email(
 async def analyze_document(
     file: UploadFile = File(...),
     consent_granted: bool = Form(True),
+    ai_consent: bool = Form(False),
     auth: AuthContext = Depends(require_client_auth),
     extractor: DocumentExtractionService = Depends(get_document_extractor),
     opportunity_orchestrator: OpportunityAnalysisOrchestrator = Depends(
@@ -146,6 +147,7 @@ async def analyze_document(
         raw_bytes=b"".join(chunks),
         extractor=extractor,
         opportunity_orchestrator=opportunity_orchestrator,
+        ai_consent=ai_consent,
     )
     await bind_report_owner(metadata_repo, report, auth)
     return report

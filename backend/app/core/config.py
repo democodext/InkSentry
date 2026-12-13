@@ -10,6 +10,8 @@ from cryptography.fernet import Fernet
 from pydantic import Field, SecretStr, field_validator, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
+from app.opportunity_intel.user_content_hosts import DEFAULT_USER_CONTENT_HOSTING_RULES
+
 _PLACEHOLDER_OR_DEV_MARKERS = (
     "<replace",
     "replace_with",
@@ -115,6 +117,7 @@ class Settings(BaseSettings):
     rdap_timeout_seconds: float = Field(default=4.0, gt=0.1, le=15.0)
     threat_intel_timeout_seconds: float = Field(default=4.0, gt=0.1, le=15.0)
     ai_timeout_seconds: float = Field(default=6.0, gt=0.2, le=30.0)
+    ai_budget_seconds: float = Field(default=4.0, gt=0, le=10)
 
     # SSRF guard controls matching docs/SECURITY_AND_PRIVACY.md
     ssrf_max_redirects: int = Field(default=5, ge=0, le=10)
@@ -131,6 +134,7 @@ class Settings(BaseSettings):
     ai_api_key: SecretStr | None = None
     ai_model: str | None = None
     ai_semantic_v2: bool = False
+    user_content_hosting_rules: str = ",".join(DEFAULT_USER_CONTENT_HOSTING_RULES)
     webrisk_api_key: SecretStr | None = None
     urlhaus_auth_key: SecretStr | None = None
     threatfox_auth_key: SecretStr | None = None
@@ -276,6 +280,15 @@ class Settings(BaseSettings):
         if not self.cors_origins:
             return []
         return [item.strip() for item in self.cors_origins.split(",") if item.strip()]
+
+    @property
+    def parsed_user_content_hosting_rules(self) -> tuple[str, ...]:
+        """Return normalized user-content host/path rules."""
+        return tuple(
+            rule.strip().lower()
+            for rule in self.user_content_hosting_rules.split(",")
+            if rule.strip()
+        )
 
     @property
     def parsed_auth_tokens(self) -> tuple[str, ...]:

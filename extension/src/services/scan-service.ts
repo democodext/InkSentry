@@ -56,13 +56,16 @@ export type ScanStageCallback = (stage: "source" | "content" | "verification") =
 export class ScanService {
   private readonly apiClient: InkSentryApiClient;
   private readonly extractTab: PageExtractorFn;
+  private readonly aiConsent: boolean;
 
   constructor(
     apiClient: InkSentryApiClient,
     extractTab: PageExtractorFn = extractTabViaChromeScripting,
+    aiConsent = false,
   ) {
     this.apiClient = apiClient;
     this.extractTab = extractTab;
+    this.aiConsent = aiConsent;
   }
 
   async scanUrl(
@@ -195,6 +198,7 @@ export class ScanService {
         consent_granted: true,
         consent_scope: "on_demand_scan",
       },
+      ai_consent: this.aiConsent,
       primary_url: urlCheck.normalizedCandidate,
       title: sanitizeSingleLine(extracted.pageTitle, 500) || null,
       text_content: extracted.textContent || null,
@@ -257,6 +261,7 @@ export class ScanService {
         consent_granted: true,
         consent_scope: "on_demand_scan",
       },
+      ai_consent: this.aiConsent,
       text_content: sanitized.text,
     };
 

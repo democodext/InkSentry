@@ -170,10 +170,11 @@ export class InkSentryApiClient {
     return data;
   }
 
-  async analyzeDocument(file: File): Promise<RiskReportResponse> {
+  async analyzeDocument(file: File, aiConsent = false): Promise<RiskReportResponse> {
     const formData = new FormData();
     formData.append("file", file);
     formData.append("consent_granted", "true");
+    formData.append("ai_consent", String(aiConsent));
     const data = await this.requestJson("/api/v1/analyze/document", {
       method: "POST",
       body: formData,
@@ -229,10 +230,17 @@ export class InkSentryApiClient {
     return data as GmailMessagesResponse;
   }
 
-  async analyzeGmailMessage(messageId: string): Promise<RiskReportResponse> {
+  async analyzeGmailMessage(
+    messageId: string,
+    aiConsent = false,
+  ): Promise<RiskReportResponse> {
     const data = await this.requestJson("/api/v1/integrations/gmail/analyze", {
       method: "POST",
-      body: JSON.stringify({ message_id: messageId, consent_granted: true }),
+      body: JSON.stringify({
+        message_id: messageId,
+        consent_granted: true,
+        ai_consent: aiConsent,
+      }),
     });
     if (!isValidRiskReportResponse(data)) {
       throw new ApiClientError(

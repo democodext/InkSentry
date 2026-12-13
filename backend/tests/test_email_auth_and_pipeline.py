@@ -5,6 +5,7 @@ from __future__ import annotations
 import asyncio
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
+from time import perf_counter
 
 import httpx
 from fastapi.testclient import TestClient
@@ -15,6 +16,7 @@ from app.classification.context_classifier import ContextClassifier
 from app.core.config import Settings
 from app.dependencies import get_email_orchestrator
 from app.extraction.opportunity_extractor import OpportunityExtractionService
+from app.orchestrators import email_pipeline as email_pipeline_module
 from app.main import create_app
 from app.opportunity_intel.company_verification import CompanyVerificationService
 from app.opportunity_intel.recruiter_verification import RecruiterVerificationService
@@ -23,11 +25,24 @@ from app.orchestrators.email_pipeline import EmailAnalysisOrchestrator
 from app.orchestrators.opportunity_pipeline import OpportunityAnalysisOrchestrator
 from app.orchestrators.url_pipeline import SharedUrlScanPipeline
 from app.risk.policy import RiskPolicyEngine
-from app.schemas.common import RiskStatus
-from app.schemas.responses import EmailAttachmentMetaDTO
+from app.schemas.common import (
+    EvidenceStrength,
+    IngestionSource,
+    InputType,
+    RiskStatus,
+    Severity,
+    SourceType,
+)
+from app.schemas.ingestion import ConsentMetadata, ContentEnvelope, SourceProvenance
+from app.schemas.responses import (
+    EmailAttachmentMetaDTO,
+    EmailAuthSummaryDTO,
+    FindingDTO,
+    RiskReportResponse,
+)
 from app.security.ssrf_guard import SafeHttpClient, make_dns_resolver
 from app.services.domain_dns import DnsRecordsSnapshot, DomainDnsService
-from app.services.email_auth import EmailAuthenticationService
+from app.services.email_auth import EmailAuthAnalysisResult, EmailAuthenticationService
 from app.services.redirect_analysis import RedirectAnalysisService
 from app.services.threat_intel import ThreatIntelService
 from app.services.url_normalization import UrlNormalizationService
@@ -103,6 +118,162 @@ def test_email_auth_parses_spf_dkim_dmarc_pass_fail_and_missing_headers() -> Non
     assert missing_res.summary.spf_header_result == "unavailable"
     assert missing_res.summary.dkim_header_result == "unavailable"
     assert missing_res.summary.dmarc_header_result == "unavailable"
+
+
+def test_spf_dmarc_dns_results_match_serial_resolver_and_run_concurrently() -> None:
+    class SlowDns:
+        def __init__(self, *, serialize: bool) -> None:
+            self._serialize = serialize
+            self._lock = asyncio.Lock()
+
+        async def lookup(self, hostname: str, *, timeout_seconds: float) -> DnsRecordsSnapshot:
+            async def resolve() -> DnsRecordsSnapshot:
+                await asyncio.sleep(0.08)
+                if hostname.startswith("_dmarc."):
+                    return DnsRecordsSnapshot(txt_records=["v=DMARC1; p=reject"])
+                return DnsRecordsSnapshot(txt_records=["v=spf1 -all"])
+
+            if self._serialize:
+                async with self._lock:
+                    return await resolve()
+            return await resolve()
+
+    async def analyze_with_timing(resolver: SlowDns):
+        started = perf_counter()
+        result = await EmailAuthenticationService(dns_adapter=resolver).analyze(
+            sender_email="talent@acmecorp.example",
+            reply_to_email="talent@acmecorp.example",
+            raw_headers=None,
+        )
+        return result, perf_counter() - started
+
+    async def run() -> None:
+        sequential_result, sequential_duration = await analyze_with_timing(
+            SlowDns(serialize=True)
+        )
+        concurrent_result, concurrent_duration = await analyze_with_timing(
+            SlowDns(serialize=False)
+        )
+
+        assert concurrent_result.summary == sequential_result.summary
+        assert [f.signal_code for f in concurrent_result.findings] == [
+            f.signal_code for f in sequential_result.findings
+        ]
+        assert concurrent_result.checks_performed == sequential_result.checks_performed
+        assert concurrent_result.checks_not_performed == sequential_result.checks_not_performed
+        assert concurrent_result.limitations == sequential_result.limitations
+        assert concurrent_result.summary.dns_spf_policy_present is True
+        assert concurrent_result.summary.dns_dmarc_policy == "reject"
+        assert concurrent_duration < sequential_duration * 0.8
+
+    asyncio.run(run())
+
+
+def test_email_pipeline_parallel_stages_match_sequential_result_and_keep_timing(
+    monkeypatch,
+    caplog,
+) -> None:
+    async def sequential_gather(*awaitables):
+        results = []
+        for awaitable in awaitables:
+            results.append(await awaitable)
+        return tuple(results)
+
+    def finding(signal_code: str, source_type: SourceType, group: str) -> FindingDTO:
+        return FindingDTO(
+            signal_code=signal_code,
+            title=signal_code.replace("_", " ").title(),
+            description="Synthetic test evidence.",
+            severity=Severity.LOW,
+            evidence_strength=EvidenceStrength.WEAK,
+            source_type=source_type,
+            source_reference=signal_code,
+            correlation_group=group,
+        )
+
+    base_report = RiskReportResponse(
+        input_type=InputType.EMAIL,
+        status=RiskStatus.NO_KNOWN_THREAT_DETECTED,
+        summary="Opportunity report.",
+        recommended_action="Review the evidence.",
+        findings=[
+            finding(
+                "BASE_TEST_SIGNAL",
+                SourceType.DETERMINISTIC_RULE,
+                "base_test_group",
+            )
+        ],
+        checks_performed=["opportunity_check"],
+    )
+    auth_result = EmailAuthAnalysisResult(
+        summary=EmailAuthSummaryDTO(from_domain="acmecorp.example"),
+        findings=[
+            finding(
+                "AUTH_TEST_SIGNAL",
+                SourceType.EMAIL_AUTH,
+                "auth_test_group",
+            )
+        ],
+        checks_performed=["email_authentication_results_header"],
+    )
+
+    class SlowEmailAuth:
+        async def analyze(self, **_kwargs) -> EmailAuthAnalysisResult:
+            await asyncio.sleep(0.08)
+            return auth_result
+
+    class SlowOpportunity:
+        async def analyze_envelope(self, _envelope: ContentEnvelope) -> RiskReportResponse:
+            await asyncio.sleep(0.08)
+            return base_report
+
+    orchestrator = EmailAnalysisOrchestrator(
+        email_auth_service=SlowEmailAuth(),
+        opportunity_orchestrator=SlowOpportunity(),
+        risk_policy=RiskPolicyEngine(),
+    )
+    envelope = ContentEnvelope(
+        input_type=InputType.EMAIL,
+        provenance=SourceProvenance(source=IngestionSource.MANUAL_PASTE),
+        consent=ConsentMetadata(consent_granted=True),
+        title="Synthetic subject",
+        text_content="Synthetic body.",
+        sender_email="talent@acmecorp.example",
+    )
+
+    async def analyze_with_timing():
+        started = perf_counter()
+        report = await orchestrator.analyze_email(envelope)
+        return report, perf_counter() - started
+
+    caplog.set_level("INFO", logger="inksentry.pipeline_timing")
+    with monkeypatch.context() as patch:
+        patch.setattr(email_pipeline_module.asyncio, "gather", sequential_gather)
+        sequential_report, sequential_duration = asyncio.run(analyze_with_timing())
+
+    concurrent_report, concurrent_duration = asyncio.run(analyze_with_timing())
+
+    assert sequential_report.model_dump(exclude={"checked_at"}) == concurrent_report.model_dump(
+        exclude={"checked_at"}
+    )
+    assert [finding.signal_code for finding in concurrent_report.findings] == [
+        "BASE_TEST_SIGNAL",
+        "AUTH_TEST_SIGNAL",
+    ]
+    assert concurrent_duration < sequential_duration * 0.8
+
+    timing_records = [
+        record
+        for record in caplog.records
+        if record.name == "inksentry.pipeline_timing"
+        and getattr(record, "pipeline_type", None) == "email"
+    ]
+    assert len(timing_records) == 2
+    expected_stages = {"email.authentication", "email.opportunity_pipeline"}
+    assert all(
+        expected_stages <= set(record.stage_durations_ms)
+        for record in timing_records
+    )
 
 
 def test_email_analyze_endpoint_legitimate_vs_fake_recruitment_and_phishing(tmp_path: Path) -> None:

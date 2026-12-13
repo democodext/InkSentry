@@ -4,6 +4,7 @@ import { App } from "../src/popup/App";
 import { InkSentryApiClient } from "../src/services/api-client";
 import { ScanService } from "../src/services/scan-service";
 import type { HealthResponse, RiskReportResponse } from "../src/types/api";
+import { DEFAULT_EXTENSION_SETTINGS } from "../src/types/scan";
 
 afterEach(() => {
   cleanup();
@@ -112,6 +113,43 @@ const MOCK_OPPORTUNITY_REPORT: RiskReportResponse = {
 };
 
 describe("Popup UI rendering & interactions", () => {
+  it("keeps AI analysis opt-in unchecked by default and persists the preference", async () => {
+    const set = vi.fn(async () => undefined);
+    (globalThis as { chrome?: unknown }).chrome = {
+      storage: {
+        local: {
+          get: vi.fn(async (key: string) => ({ [key]: [] })),
+          set,
+          remove: vi.fn(async () => undefined),
+        },
+      },
+    };
+    const fetchMock = vi.fn(async () => new Response(JSON.stringify(MOCK_HEALTH), { status: 200 }));
+    const client = new InkSentryApiClient({}, fetchMock as unknown as typeof fetch);
+
+    render(
+      <App
+        initialSettings={DEFAULT_EXTENSION_SETTINGS}
+        apiClientOverride={client}
+      />,
+    );
+
+    const checkbox = screen.getByRole("checkbox", {
+      name: "Allow AI analysis (sends scrubbed text to the AI provider)",
+    }) as HTMLInputElement;
+    expect(checkbox.checked).toBe(false);
+    fireEvent.click(checkbox);
+
+    await waitFor(() => {
+      expect(set).toHaveBeenCalledWith({
+        inksentry_settings: {
+          ...DEFAULT_EXTENSION_SETTINGS,
+          aiConsent: true,
+        },
+      });
+    });
+  });
+
   it("renders branding, backend readiness, and displays NO KNOWN THREAT DETECTED without a green SAFE label", async () => {
     const fetchMock = vi.fn(async (url: RequestInfo | URL) => {
       if (String(url).endsWith("/health")) {
@@ -176,23 +214,28 @@ describe("Popup UI rendering & interactions", () => {
       runtime: { lastError: undefined },
     };
 
-    const fetchMock = vi.fn(async (url: RequestInfo | URL) => {
+    const fetchMock = vi.fn(async (url: RequestInfo | URL, init?: RequestInit) => {
       if (String(url).endsWith("/health")) {
         return new Response(JSON.stringify(MOCK_HEALTH), { status: 200 });
       }
+      expect(JSON.parse(String(init?.body)).ai_consent).toBe(true);
       return new Response(JSON.stringify(MOCK_OPPORTUNITY_REPORT), { status: 200 });
     });
 
     const client = new InkSentryApiClient({}, fetchMock as unknown as typeof fetch);
-    const scanService = new ScanService(client, async () => ({
-      pageUrl: "https://example.org/careers",
-      pageTitle: "Acme Internships",
-      textContent: "Summer Internship stipend 30000",
-      textLength: 31,
-      textTruncated: false,
-      extractedLinks: [{ url: "https://apply.external.example/form", anchor_text: "Apply" }],
-      detectedContext: "internship_opportunity",
-    }));
+    const scanService = new ScanService(
+      client,
+      async () => ({
+        pageUrl: "https://example.org/careers",
+        pageTitle: "Acme Internships",
+        textContent: "Summer Internship stipend 30000",
+        textLength: 31,
+        textTruncated: false,
+        extractedLinks: [{ url: "https://apply.external.example/form", anchor_text: "Apply" }],
+        detectedContext: "internship_opportunity",
+      }),
+      true,
+    );
 
     render(<App apiClientOverride={client} scanServiceOverride={scanService} />);
 
@@ -228,7 +271,12 @@ describe("Popup UI rendering & interactions", () => {
     });
 
     const client = new InkSentryApiClient({}, fetchMock as unknown as typeof fetch);
-    render(<App apiClientOverride={client} />);
+    render(
+      <App
+        initialSettings={{ ...DEFAULT_EXTENSION_SETTINGS, aiConsent: true }}
+        apiClientOverride={client}
+      />,
+    );
 
     fireEvent.click(screen.getByTestId("open-other-inputs-btn"));
     fireEvent.click(screen.getByRole("tab", { name: "Paste Message" }));
@@ -306,7 +354,7 @@ describe("Popup UI rendering & interactions", () => {
       },
     };
 
-    const fetchMock = vi.fn(async (url: RequestInfo | URL) => {
+    const fetchMock = vi.fn(async (url: RequestInfo | URL, init?: RequestInit) => {
       const s = String(url);
       if (s.endsWith("/health")) {
         return new Response(JSON.stringify(MOCK_HEALTH), { status: 200 });
@@ -342,6 +390,9 @@ describe("Popup UI rendering & interactions", () => {
           { status: 200 },
         );
       }
+      if (s.includes("/integrations/gmail/analyze")) {
+        expect(JSON.parse(String(init?.body)).ai_consent).toBe(true);
+      }
       return new Response(JSON.stringify(emailReport), { status: 200 });
     });
 
@@ -361,6 +412,11 @@ describe("Popup UI rendering & interactions", () => {
 
     const analyzeButtons = screen.getAllByRole("button", { name: /^Analyze Email$/ });
     expect(analyzeButtons[0]).toBeTruthy();
+    const aiConsentCheckbox = screen.getByRole("checkbox", {
+      name: "Allow AI analysis (sends scrubbed text to the AI provider)",
+    }) as HTMLInputElement;
+    fireEvent.click(aiConsentCheckbox);
+    await waitFor(() => expect(aiConsentCheckbox.checked).toBe(true));
     fireEvent.click(analyzeButtons[0]!);
     await waitFor(() => {
       expect(screen.getByTestId("view-evidence-btn")).toBeTruthy();

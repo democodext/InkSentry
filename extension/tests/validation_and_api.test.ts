@@ -121,6 +121,7 @@ describe("InkSentryApiClient & ScanService", () => {
     const fetchMock = vi.fn(async (_url: RequestInfo | URL, init?: RequestInit) => {
       const envelope = JSON.parse(String(init?.body));
       expect(envelope.input_type).toBe("text");
+      expect(envelope.ai_consent).toBe(true);
       return new Response(
         JSON.stringify(
           sampleReport({
@@ -137,7 +138,7 @@ describe("InkSentryApiClient & ScanService", () => {
 
     const service = new ScanService(client, async () => {
       throw new Error("Cannot access contents of url");
-    });
+    }, true);
 
     await expect(service.scanCurrentPage(1, "chrome://settings")).rejects.toBeInstanceOf(ApiClientError);
     await expect(service.scanCurrentPage(1, "https://example.com")).rejects.toThrow(
@@ -284,6 +285,7 @@ describe("InkSentryApiClient & ScanService", () => {
       expect(safeSettings.apiToken).toBe("");
       expect(safeSettings.requestTimeoutMs).toBe(15000);
       expect(safeSettings.themeMode).toBe("system");
+      expect(safeSettings.aiConsent).toBe(false);
 
       const safeHistory = await loadScanHistory();
       expect(safeHistory).toHaveLength(1);
