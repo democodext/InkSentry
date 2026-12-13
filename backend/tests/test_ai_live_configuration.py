@@ -18,6 +18,7 @@ from app.adapters.ai.openai_adapter import (
 )
 from app.core.config import Settings
 from app.dependencies import build_ai_adapter
+from scripts.ai_live_probe import _key_metadata
 
 
 @pytest.mark.parametrize(
@@ -87,6 +88,28 @@ def test_ai_timeout_environment_override_keeps_existing_default(
 
     monkeypatch.setenv("INKSENTRY_AI_TIMEOUT_SECONDS", "20")
     assert Settings(_env_file=None).ai_timeout_seconds == 20.0
+
+
+@pytest.mark.parametrize(
+    ("prefix", "expected_flags"),
+    [
+        ("AIza", "starts_with_AIza=True starts_with_AQ_dot=False"),
+        ("AQ.", "starts_with_AIza=False starts_with_AQ_dot=True"),
+    ],
+)
+def test_live_probe_key_metadata_never_contains_key_suffix(
+    prefix: str,
+    expected_flags: str,
+) -> None:
+    key_suffix = "synthetic-secret-suffix"
+    api_key = prefix + key_suffix
+
+    metadata = _key_metadata(api_key)
+
+    assert f"key_length={len(api_key)}" in metadata
+    assert expected_flags in metadata
+    assert key_suffix not in metadata
+    assert api_key not in metadata
 
 
 def _successful_response(provider: str, content: str) -> httpx.Response:

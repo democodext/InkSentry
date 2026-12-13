@@ -35,6 +35,14 @@ def _print_result(label: str, response: httpx.Response | None, error: str) -> No
     )
 
 
+def _key_metadata(api_key: str) -> str:
+    return (
+        f"key_length={len(api_key)} "
+        f"starts_with_AIza={api_key.startswith('AIza')} "
+        f"starts_with_AQ_dot={api_key.startswith('AQ.')}"
+    )
+
+
 def _timeout_seconds() -> float:
     raw_timeout = os.environ.get(
         "INKSENTRY_AI_TIMEOUT_SECONDS",
@@ -58,6 +66,7 @@ def main() -> int:
             file=sys.stderr,
         )
         return 2
+    print(f"API key metadata: {_key_metadata(api_key)}")
 
     provider = os.environ.get("INKSENTRY_AI_PROVIDER", "gemini").strip().lower()
     if provider != "gemini":
@@ -73,6 +82,7 @@ def main() -> int:
 
     headers = {"x-goog-api-key": api_key}
     encoded_model = quote(model, safe="")
+    accepted_by: list[str] = []
     with httpx.Client(timeout=httpx.Timeout(timeout_seconds)) as client:
         list_response: httpx.Response | None = None
         list_error = "none"
@@ -88,6 +98,8 @@ def main() -> int:
         except httpx.HTTPError as exc:
             list_error = f"Gemini ListModels HTTP error: {type(exc).__name__}."
         _print_result("a) ListModels", list_response, list_error)
+        if list_response is not None and list_response.is_success:
+            accepted_by.append("GET /v1beta/models (ListModels)")
 
         if list_response is not None and list_response.is_success:
             try:
@@ -140,10 +152,22 @@ def main() -> int:
                 "responseSchema": gemini_response_schema(),
             },
         }
-        for label, payload in (
-            ("b) generateContent plain", base_payload),
-            ("c) generateContent JSON MIME only", json_payload),
-            ("d) generateContent with responseSchema", schema_payload),
+        for label, accepted_endpoint, payload in (
+            (
+                "b) generateContent plain",
+                "POST /v1beta/models/{configured-model}:generateContent (plain)",
+                base_payload,
+            ),
+            (
+                "c) generateContent JSON MIME only",
+                "POST /v1beta/models/{configured-model}:generateContent (JSON MIME)",
+                json_payload,
+            ),
+            (
+                "d) generateContent with responseSchema",
+                "POST /v1beta/models/{configured-model}:generateContent (responseSchema)",
+                schema_payload,
+            ),
         ):
             response: httpx.Response | None = None
             error = "none"
@@ -159,6 +183,15 @@ def main() -> int:
             except httpx.HTTPError as exc:
                 error = f"Gemini generateContent HTTP error: {type(exc).__name__}."
             _print_result(label, response, error)
+            if response is not None and response.is_success:
+                accepted_by.append(accepted_endpoint)
+
+    if accepted_by:
+        print("Google API key accepted (HTTP 2xx) by:")
+        for endpoint in accepted_by:
+            print(f"  {endpoint}")
+    else:
+        print("Google API key acceptance not verified: no endpoint returned HTTP 2xx.")
 
     return 0
 
