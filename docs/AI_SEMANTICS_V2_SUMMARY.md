@@ -4,17 +4,11 @@
 
 AI extraction now returns typed semantic claims rather than verdicts. The adapter checks each quoted claim against the scrubbed input and drops claims whose quote is not present. AI-derived findings are capped at Medium severity and cannot independently cause a High Risk verdict. With `INKSENTRY_AI_SEMANTIC_V2` enabled, verified claims can be mapped to supporting findings; the setting defaults to `false`, and `ai_provider=none` remains deterministic.
 
-## What was measured
+## Measured vs not measured
 
-The backend test suite grew from 198 baseline tests to 220, and the latest full run passed all 220 (one Starlette/httpx deprecation warning). With AI disabled and the V2 flag off, saved Phase 4a benchmark verdicts had **zero changes** against Phase 3: 120 development cases, 24 Phase 7 held-out cases, and 22 Phase 9 cases.
+Seven hand-picked live Gemini cases were run with `gemini-3.5-flash-lite`. All returned `used_ai=True` after per-claim dropping; latency ranged from 1.2–5.1 seconds. The benign college-fest case produced no AI finding, the injection case did not lower the verdict, and the benign post-offer PAN case returned `NEEDS VERIFICATION`. The onboarding case produced no `OPP_AI_FEE_DEMAND`. By code mapping, identity-document claims map to sensitive-request findings, while fee-demand findings require fee, equipment-purchase, or cheque-overpayment/refund claim types; the returned claim list was not captured here, so the exact reason for that case cannot be confirmed.
 
-Recorded Phase 4a results with AI off:
-
-- Development set: strict recall 88.71%, caution-inclusive recall 98.39%, 0 false positives.
-- Phase 7 held-out: strict and caution-inclusive recall 100%, 0 false positives.
-- Phase 9 held-out: strict recall 90%, caution-inclusive recall 100%, 0 false positives. The set includes outage cases; excluding those, its unable-to-verify rate was 0%.
-
-The H-SCM-07 mock test returned **HIGH RISK / SUSPICIOUS**. Its findings were deterministic `PROGRAM_FEE_DISCLOSURE` (Moderate) plus AI `OPP_AI_FEE_DEMAND` and `OPP_AI_PRESSURE_CUE` (both Moderate, AI source). The deterministic finding supplied the non-AI support required by policy.
+These seven hand-picked cases are not a benchmark. Benchmark numbers are unchanged with AI off.
 
 ## Enablement and limits
 
