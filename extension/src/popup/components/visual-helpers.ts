@@ -74,6 +74,9 @@ const HUMAN_CHECK_LABELS: Record<string, string> = {
   recruiter_verification: "Sender verification",
   opportunity_verification: "Opportunity verification",
   url_scan: "Link reputation",
+  document_ocr: "Document OCR",
+  live_web_research: "Live web research",
+  document_claim_correlation: "Claim verification",
 };
 
 const INTENTIONAL_CONTEXT_SKIPS = new Set([

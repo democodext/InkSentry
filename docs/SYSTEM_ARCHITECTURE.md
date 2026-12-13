@@ -138,3 +138,20 @@ The **Risk Aggregation Engine** is strictly deterministic and rule-precedence or
 
 - **Chrome Extension Permission:** Requires explicit user click (`activeTab` permission, never persistent content scripts).
 - **Behavior:** Only when the user clicks "Import from current page" inside the extension popup/sidepanel does an ephemeral script read visible selected text/URL on the active tab, pre-populate the form for user review, and wait for explicit submission. No silent scraping or background DOM monitoring.
+
+---
+
+## 6. Deep Intelligence Research Workflow for Uploaded Documents
+
+```text
+Document / Image (.pdf, .jpg, .jpeg, .png, .docx, .txt)
+  └─> DocumentExtractionService (magic-byte/MIME, decompression/zip guard, QR decoder, OCRProviderPort)
+        └─> DocumentClaimExtractor (PII/Aadhaar scrubbing, prompt-injection defense, page/OCR provenance)
+              ├─> DocumentResearchOrchestrator (bounded SearchProvider + SafeHttpClient public fetch + SQLite research_cache)
+              └─> SharedUrlScanPipeline (URL normalization, TI feeds, DNS/RDAP, redirects, DomainReputationService)
+                    └─> DocumentCorrelationEngine (7 verification dimensions + contradiction & authority rules)
+                          └─> Deterministic RiskPolicyEngine -> RiskReportResponse (document_analysis + document_verification)
+```
+
+- **OCR Providers (`backend/app/adapters/ocr/`):** Provider-independent `OCRProviderPort` with `TesseractOCRAdapter` (memory stdin/stdout), optional `CloudVisionOCRAdapter`, and `NullUnavailableOCRAdapter`. Unavailable or failed OCR never claims verification.
+- **Research Providers (`backend/app/adapters/research/`):** Separate `ResearchProvider` abstraction (`TavilyResearchAdapter`, `BraveSearchResearchAdapter`, `NullResearchAdapter`) enforcing `LIVE_RESEARCH_NOT_CONFIGURED` honesty when disabled, bounded query/concurrency budgets, and mandatory SSRF-guarded `SafeHttpClient` retrieval.

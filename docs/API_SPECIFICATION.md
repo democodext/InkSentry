@@ -227,7 +227,17 @@ Analyzes user-submitted LinkedIn internship/job post text and application URL. E
 
 ---
 
-### 3.4 `GET /api/v1/health`
+### 3.4 `POST /api/v1/analyze/document` (Universal Document & Image Deep Intelligence)
+
+Accepts `multipart/form-data` (`file`, `consent_granted=true`) up to `INKSENTRY_MAX_DOCUMENT_BYTES` (default `5 MB`) for `.pdf`, `.jpg`, `.jpeg`, `.png`, `.docx`, or `.txt`.
+
+**Backward-Compatible Extensions to `RiskReportResponse`:**
+- **`document_analysis` (`DocumentAnalysisDTO`):** `filename`, `document_type` (`pdf | txt | docx | jpg | jpeg | png`), `file_size_bytes`, `page_count`, `extracted_chars`, `extraction_coverage` (`full | partial | empty`), `ocr_performed`, `ocr_provider`, `ocr_coverage` (`not_needed | full | partial | unavailable | failed`), `ocr_confidence`, `extracted_urls_count`, `qr_contents`, `page_coverage`, `warnings`.
+- **`document_verification` (`DocumentVerificationDTO`):** `verification_status` (`VERIFIED | PARTIALLY VERIFIED | SUSPICIOUS | UNABLE TO VERIFY`), `company_verification`, `issuer_verification`, `certificate_verification`, `extracted_claims` (`organization`, `issuer`, `document`, `provenance`), `verification_questions` (7 independent verification dimensions), `research_summary` (`provider`, `live_research_enabled`, `live_research_status`, `queries_executed`, `queries_budget`, `official_sources_checked`, `independent_sources_checked`, `status_reason`), `evidence` (`DocumentEvidenceItemDTO[]` with `source_url` & `retrieved_at`), `verified_claims`, `contradictions`, `unresolved_claims`, `unavailable_checks`, `research_coverage`, `limitations`, `checked_at`.
+
+---
+
+### 3.5 `GET /api/v1/health`
 
 Reports service liveness and non-sensitive adapter readiness (never reveals secrets or internal URLs).
 

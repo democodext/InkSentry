@@ -144,18 +144,19 @@ export function CommSecurityPanel({
       <div className="card stack-sm">
         <label className="field-label" htmlFor="doc-upload-input">
           <FileText size={12} strokeWidth={1.75} aria-hidden="true" />
-          <span>Upload PDF or TXT Offer Letter (Max 5 MB)</span>
+          <span>Upload Document or Image (PDF, JPG, PNG, DOCX, TXT · Max 5 MB)</span>
         </label>
         <input
           id="doc-upload-input"
           type="file"
-          accept=".pdf,.txt,application/pdf,text/plain"
+          accept=".pdf,.txt,.docx,.jpg,.jpeg,.png,application/pdf,text/plain,application/vnd.openxmlformats-officedocument.wordprocessingml.document,image/jpeg,image/png"
           className="input"
           disabled={isScanning}
           onChange={(e) => onDocumentUpload(e.target.files?.[0])}
         />
         <div className="helper-text">
-          Processed in memory only; embedded URLs are scanned safely without opening links.
+          Processed in memory only; claims, OCR text, QR destinations, and embedded links are
+          checked transparently without opening URLs.
         </div>
       </div>
 

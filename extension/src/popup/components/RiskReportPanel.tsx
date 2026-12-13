@@ -141,6 +141,20 @@ export function RiskReportPanel({
             {completion.caption}
           </div>
         )}
+
+        {(report.document_analysis || report.document_verification) && (
+          <div className="overview-footnote" data-testid="doc-summary-line" style={{ marginTop: 6 }}>
+            <strong>Document: </strong>
+            {report.document_analysis?.filename ?? "Uploaded file"}
+            {report.document_verification
+              ? ` · Research: ${report.document_verification.verification_status} (${
+                  report.document_verification.research_summary.live_research_enabled
+                    ? `${report.document_verification.research_summary.queries_executed} queries`
+                    : "Live research unconfigured"
+                })`
+              : ""}
+          </div>
+        )}
       </section>
 
       {/* C. RECOMMENDED ACTION */}

@@ -1,6 +1,19 @@
 # Changelog
 
-All notable changes implemented in **inkSentry** up to the controlled external beta release are documented below.
+All notable changes implemented in **inkSentry** are documented below.
+
+## [Unreleased] — Deep Intelligence Research for Uploaded Documents (`feature/document-deep-intelligence`)
+
+### Added
+- **Phase A — Universal Document & Image Ingestion (`document_analysis.py`, `app/adapters/ocr/`):**
+  - Added `.jpg`, `.jpeg`, `.png`, and `.docx` alongside `.pdf` and `.txt`, enforced extension, MIME, and magic-byte validation, Pillow decompression-bomb/dimension bounds, DOCX zip-bomb/path-traversal caps, OpenCV QR code URL extraction, and scanned/image-only PDF detection behind `OCRProviderPort` (`TesseractOCRAdapter`, `CloudVisionOCRAdapter`, `NullUnavailableOCRAdapter`).
+- **Phase B — Structured Document Claims & Live Research Engine (`document_research.py`, `document_claim_extractor.py`, `app/adapters/research/`, `research_orchestrator.py`):**
+  - Extracted organization (legal name, CIN/LLPIN/GSTIN, domain, jurisdiction), issuer, and document artifact claims with page/OCR provenance, Aadhaar/OTP/token scrubbing, and prompt-injection flagging.
+  - Added `ResearchProvider` adapters (`TavilyResearchAdapter`, `BraveSearchResearchAdapter`, `NullResearchAdapter` emitting `LIVE_RESEARCH_NOT_CONFIGURED`), `SafeHttpClient`-only public source retrieval, jurisdiction-aware query prioritization (e.g., India MCA/AICTE/UGC), circuit breaking, concurrency caps, and SQLite `research_cache`.
+- **Phase C — Evidence Correlation & Deterministic Risk Policy (`document_correlation.py`):**
+  - Evaluated 7 independent verification dimensions, source authority classification (`official_primary`, `company_controlled`, `independent_reputable`, `user_review_or_complaint`, `search_snippet`), contradiction checks (registration mismatch, portal rejection, domain mismatch, expired/conflicting dates, QR mismatch), and `DocumentVerificationDTO` integrated into `RiskPolicyEngine`.
+- **Phase D — Side Panel Document Research Experience (`CommSecurityPanel.tsx`, `DocumentVerificationView.tsx`):**
+  - Updated document upload UI for PDF/JPG/JPEG/PNG/DOCX/TXT with progressive-disclosure views for Document Overview, OCR coverage, Extracted Claims, Live Research coverage, 7-dimension Verification Matrix, and source-linked Evidence.
 
 ## [1.0.0-beta.1] — 2026-12-12
 

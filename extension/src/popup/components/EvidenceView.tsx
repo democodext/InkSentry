@@ -25,6 +25,7 @@ import {
   getFindingGuidance,
   sanitizeEntityDisplay,
 } from "./evidence-helpers";
+import { DocumentVerificationView } from "./DocumentVerificationView";
 import { StatusBadge } from "./StatusBadge";
 import { TechnicalDetailsSection } from "./TechnicalDetailsSection";
 import { deriveScanCompletionSummary } from "./visual-helpers";
@@ -286,6 +287,14 @@ export function EvidenceView({
           </div>
         )}
       </div>
+
+      {/* Document Deep Research Overview, Claims, Questions & Evidence */}
+      {(report.document_analysis || report.document_verification) && (
+        <DocumentVerificationView
+          analysis={report.document_analysis}
+          verification={report.document_verification}
+        />
+      )}
 
       {/* 2. Deduplicated Financial Claims & Source Disclosure */}
       {(financialEntries.length > 0 || illustrativeClaims.length > 0) && (

@@ -41,3 +41,16 @@ export function safeLogEvent(event: string, meta?: Record<string, string | numbe
     console.info(`[inkSentry] ${event}`, meta ?? {});
   }
 }
+
+export function sanitizeHttpHref(raw: string | null | undefined): string | null {
+  if (!raw) return null;
+  try {
+    const parsed = new URL(raw.trim());
+    if (parsed.protocol === "https:" || parsed.protocol === "http:") {
+      return parsed.toString();
+    }
+    return null;
+  } catch {
+    return null;
+  }
+}

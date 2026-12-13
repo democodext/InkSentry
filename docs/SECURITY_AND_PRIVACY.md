@@ -92,3 +92,12 @@ Untrusted email bodies and LinkedIn posts frequently contain text crafted to man
 - **CORS Policy:** FastAPI `CORSMiddleware` allows only the explicit Chrome Extension origin (`chrome-extension://<extension-id>`) and configured local dev origin—never `allow_origins=["*"]` with credentials.
 - **Security Headers:** API responses include `X-Content-Type-Options: nosniff`, `Cache-Control: no-store`, and `X-Frame-Options: DENY`.
 - **Safe Error Responses:** Unhandled exceptions return `500 INTERNAL_ERROR` with a `correlation_id`; internal stack traces, file paths, and upstream API keys are scrubbed from error responses and logs.
+
+---
+
+## 6. Uploaded Document & Deep Research Security Controls
+
+- **In-Memory Processing Only:** Uploaded `.pdf`, `.jpg`, `.jpeg`, `.png`, `.docx`, and `.txt` files are never persisted to disk, logged as raw text, or echoed verbatim inside error logs.
+- **Extension, MIME & Signature Enforcement:** Uploads are validated against allowed extensions, declared MIME types, file-signature magic bytes (`%PDF-`, JPEG `\xff\xd8\xff`, PNG `\x89PNG`, DOCX `PK\x03\x04` + `word/document.xml`), Pillow decompression-bomb/dimension bounds (`<= 20 MP`, `<= 6000 px`), DOCX zip-bomb/path-traversal caps (`<= 20 MB` expanded XML), PDF encryption/page caps, and bounded OCR timeouts.
+- **Untrusted QR & Prompt Isolation:** Decoded QR payloads are treated strictly as untrusted strings routed through `SharedUrlScanPipeline` (never opened automatically in the browser). Aadhaar/OTP/secret spans are scrubbed before external AI/logging, and embedded prompt-injection text is flagged without affecting deterministic `RiskPolicyEngine` status logic.
+- **SSRF & CAPTCHA Compliance:** All public source retrievals during live research run exclusively through `SafeHttpClient` and return `manual_required` on HTTP `401`/`403`/`429`, login walls, or CAPTCHA challenges rather than bypassing restrictions.
