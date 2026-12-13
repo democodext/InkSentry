@@ -19,6 +19,22 @@ _TASK_INSTRUCTION = get_shared_task_instruction()
 DEFAULT_GEMINI_MODEL = "gemini-3.8-flash"
 
 
+def build_gemini_generation_config(
+    model: str,
+    *,
+    include_response_schema: bool = True,
+    json_mode: bool = True,
+) -> dict[str, object]:
+    generation_config: dict[str, object] = {"temperature": 0}
+    if json_mode:
+        generation_config["responseMimeType"] = "application/json"
+    if include_response_schema:
+        generation_config["responseSchema"] = gemini_response_schema()
+    if model.startswith("gemini-2.5"):
+        generation_config["thinkingConfig"] = {"thinkingBudget": 0}
+    return generation_config
+
+
 class GeminiStructuredAdapter:
     """Calls Gemini generateContent JSON mode when INKSENTRY_AI_API_KEY is configured."""
 
@@ -71,15 +87,16 @@ class GeminiStructuredAdapter:
         endpoint = (
             f"https://generativelanguage.googleapis.com/v1beta/models/{self._model}:generateContent"
         )
-        payload = {
-            "systemInstruction": {"parts": [{"text": envelope.system_instruction}]},
-            "contents": [{"role": "user", "parts": [{"text": envelope.user_payload}]}],
-            "generationConfig": {
-                "temperature": 0,
-                "responseMimeType": "application/json",
-                "responseSchema": gemini_response_schema(),
-            },
-        }
+
+        def _payload(*, include_response_schema: bool) -> dict[str, object]:
+            return {
+                "systemInstruction": {"parts": [{"text": envelope.system_instruction}]},
+                "contents": [{"role": "user", "parts": [{"text": envelope.user_payload}]}],
+                "generationConfig": build_gemini_generation_config(
+                    self._model,
+                    include_response_schema=include_response_schema,
+                ),
+            }
 
         try:
             async with httpx.AsyncClient(
@@ -89,8 +106,14 @@ class GeminiStructuredAdapter:
                 resp = await client.post(
                     endpoint,
                     headers={"x-goog-api-key": self._api_key},
-                    json=payload,
+                    json=_payload(include_response_schema=True),
                 )
+                if resp.status_code == 400:
+                    resp = await client.post(
+                        endpoint,
+                        headers={"x-goog-api-key": self._api_key},
+                        json=_payload(include_response_schema=False),
+                    )
         except httpx.TimeoutException:
             return AIAnalysisResult(
                 used_ai=False,

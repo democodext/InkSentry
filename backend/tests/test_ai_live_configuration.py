@@ -11,6 +11,7 @@ import pytest
 from app.adapters.ai.gemini_adapter import (
     DEFAULT_GEMINI_MODEL,
     GeminiStructuredAdapter,
+    build_gemini_generation_config,
 )
 from app.adapters.ai.openai_adapter import (
     DEFAULT_OPENAI_MODEL,
@@ -43,6 +44,14 @@ def test_ai_adapter_uses_existing_default_model(
 
 def test_gemini_default_model_uses_current_flash_model() -> None:
     assert DEFAULT_GEMINI_MODEL == "gemini-3.8-flash"
+
+
+def test_gemini_thinking_budget_is_disabled_only_for_25_models() -> None:
+    config_25 = build_gemini_generation_config("gemini-2.5-flash")
+    config_38 = build_gemini_generation_config("gemini-3.8-flash")
+
+    assert config_25["thinkingConfig"] == {"thinkingBudget": 0}
+    assert "thinkingConfig" not in config_38
 
 
 @pytest.mark.parametrize(
@@ -183,6 +192,64 @@ def test_provider_failures_return_unavailable_result(
     assert result.used_ai is False
     assert result.output is None
     assert expected_reason.lower() in (result.error_reason or "").lower()
+
+
+def test_gemini_retries_http_400_without_response_schema() -> None:
+    requests: list[dict[str, object]] = []
+    input_text = "Pay a Rs 1,500 registration fee today."
+    output = {
+        "claims": [
+            {
+                "claim_type": "FEE_DEMAND",
+                "evidence_quote": "Pay a Rs 1,500 registration fee",
+                "money_direction": "from_applicant",
+                "amount_text": "Rs 1,500",
+                "confidence": "high",
+            }
+        ]
+    }
+
+    def _handler(request: httpx.Request) -> httpx.Response:
+        requests.append(json.loads(request.content))
+        if len(requests) == 1:
+            return httpx.Response(
+                400,
+                json={
+                    "error": {
+                        "status": "INVALID_ARGUMENT",
+                        "message": "Slim response schema rejected.",
+                    }
+                },
+            )
+        return httpx.Response(
+            200,
+            json={
+                "candidates": [
+                    {"content": {"parts": [{"text": json.dumps(output)}]}}
+                ]
+            },
+        )
+
+    adapter = GeminiStructuredAdapter(
+        "mock-credential",
+        transport=httpx.MockTransport(_handler),
+    )
+    result = asyncio.run(
+        adapter.analyze_untrusted_text(
+            text=input_text,
+            title=None,
+            timeout_seconds=1.0,
+        )
+    )
+
+    assert len(requests) == 2
+    assert "responseSchema" in requests[0]["generationConfig"]
+    assert "responseSchema" not in requests[1]["generationConfig"]
+    assert requests[1]["generationConfig"]["responseMimeType"] == "application/json"
+    assert result.used_ai is True
+    assert result.output is not None
+    assert len(result.output.claims) == 1
+    assert result.output.claims[0].claim_type.value == "FEE_DEMAND"
 
 
 @pytest.mark.parametrize("provider", ["gemini", "openai"])

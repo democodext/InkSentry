@@ -105,6 +105,11 @@ def test_strict_provider_schemas_include_claims_and_forbid_extra_fields() -> Non
         "examples",
         "format",
         "anyOf",
+        "minLength",
+        "maxLength",
+        "minItems",
+        "maxItems",
+        "pattern",
     }
 
     def assert_no_removed_keys(node: object) -> None:
@@ -119,11 +124,21 @@ def test_strict_provider_schemas_include_claims_and_forbid_extra_fields() -> Non
     assert openai_schema["additionalProperties"] is False
     assert openai_schema["properties"]["claims"]["items"]["additionalProperties"] is False
     assert_no_removed_keys(gemini_schema)
+    assert set(gemini_schema["properties"]) == {"claims"}
     claims_schema = gemini_schema["properties"]["claims"]
     assert claims_schema["type"] == "array"
-    claim_type_schema = claims_schema["items"]["properties"]["claim_type"]
+    claim_properties = claims_schema["items"]["properties"]
+    assert set(claim_properties) == {
+        "claim_type",
+        "evidence_quote",
+        "money_direction",
+        "amount_text",
+        "confidence",
+    }
+    claim_type_schema = claim_properties["claim_type"]
     assert claim_type_schema["enum"] == [claim_type.value for claim_type in AIClaimType]
-    assert gemini_schema["properties"]["claimed_company"]["nullable"] is True
+    assert claim_properties["money_direction"]["nullable"] is True
+    assert claim_properties["amount_text"]["nullable"] is True
 
 
 def test_gemini_adapter_drops_hallucinated_claim_and_reports_scrubbed_text() -> None:

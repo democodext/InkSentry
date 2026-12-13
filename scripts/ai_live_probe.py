@@ -12,9 +12,11 @@ import httpx
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "backend"))
 
-from app.adapters.ai.gemini_adapter import DEFAULT_GEMINI_MODEL
+from app.adapters.ai.gemini_adapter import (
+    DEFAULT_GEMINI_MODEL,
+    build_gemini_generation_config,
+)
 from app.ai.provider_errors import provider_http_error_reason
-from app.ai.semantic_prompt import gemini_response_schema
 
 _API_ROOT = "https://generativelanguage.googleapis.com/v1beta"
 _SAMPLE = "Pay Rs 1,500 registration fee today to confirm your role."
@@ -124,14 +126,18 @@ def main() -> int:
 
         base_payload = {
             "contents": [{"parts": [{"text": "Reply with the word OK"}]}],
-            "generationConfig": {"temperature": 0},
+            "generationConfig": build_gemini_generation_config(
+                model,
+                include_response_schema=False,
+                json_mode=False,
+            ),
         }
         json_payload = {
             "contents": [{"parts": [{"text": "Reply with the word OK"}]}],
-            "generationConfig": {
-                "temperature": 0,
-                "responseMimeType": "application/json",
-            },
+            "generationConfig": build_gemini_generation_config(
+                model,
+                include_response_schema=False,
+            ),
         }
         schema_payload = {
             "contents": [
@@ -146,11 +152,7 @@ def main() -> int:
                     ]
                 }
             ],
-            "generationConfig": {
-                "temperature": 0,
-                "responseMimeType": "application/json",
-                "responseSchema": gemini_response_schema(),
-            },
+            "generationConfig": build_gemini_generation_config(model),
         }
         for label, accepted_endpoint, payload in (
             (
