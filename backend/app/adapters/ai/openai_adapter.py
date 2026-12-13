@@ -15,6 +15,7 @@ from app.security.pii_scrubber import PIIScrubber
 from app.security.prompt_defense import PromptDefenseBoundary
 
 _OPENAI_ENDPOINT = "https://api.openai.com/v1/chat/completions"
+DEFAULT_OPENAI_MODEL = "gpt-4o-mini"
 
 _TASK_INSTRUCTION = get_shared_task_instruction()
 
@@ -26,7 +27,7 @@ class OpenAIStructuredAdapter:
         self,
         api_key: str | None,
         *,
-        model: str = "gpt-4o-mini",
+        model: str = DEFAULT_OPENAI_MODEL,
         transport: httpx.AsyncBaseTransport | None = None,
     ) -> None:
         self._api_key = api_key.strip() if api_key else ""

@@ -7,9 +7,9 @@ from functools import lru_cache
 from fastapi import Request
 
 from app.adapters.ai.base import AIExtractionPort
-from app.adapters.ai.gemini_adapter import GeminiStructuredAdapter
+from app.adapters.ai.gemini_adapter import DEFAULT_GEMINI_MODEL, GeminiStructuredAdapter
 from app.adapters.ai.null_adapter import NullDeterministicAIAdapter
-from app.adapters.ai.openai_adapter import OpenAIStructuredAdapter
+from app.adapters.ai.openai_adapter import DEFAULT_OPENAI_MODEL, OpenAIStructuredAdapter
 from app.adapters.threat_intel.base import ThreatIntelPort
 from app.adapters.threat_intel.phishtank_adapter import PhishTankAdapter
 from app.adapters.threat_intel.threatfox_adapter import ThreatFoxAdapter
@@ -70,10 +70,17 @@ def build_threat_intel_providers(settings: Settings) -> list[ThreatIntelPort]:
 def build_ai_adapter(settings: Settings) -> AIExtractionPort:
     """Instantiate provider-independent AI adapter with deterministic fallback."""
     ai_key = settings.ai_api_key.get_secret_value() if settings.ai_api_key else None
+    model = settings.ai_model.strip() if settings.ai_model else ""
     if settings.ai_provider == "openai":
-        return OpenAIStructuredAdapter(api_key=ai_key)
+        return OpenAIStructuredAdapter(
+            api_key=ai_key,
+            model=model or DEFAULT_OPENAI_MODEL,
+        )
     if settings.ai_provider == "gemini":
-        return GeminiStructuredAdapter(api_key=ai_key)
+        return GeminiStructuredAdapter(
+            api_key=ai_key,
+            model=model or DEFAULT_GEMINI_MODEL,
+        )
     return NullDeterministicAIAdapter()
 
 
@@ -150,6 +157,7 @@ def build_opportunity_orchestrator(
     settings: Settings,
     *,
     url_pipeline: SharedUrlScanPipeline | None = None,
+    ai_adapter: AIExtractionPort | None = None,
 ) -> OpportunityAnalysisOrchestrator:
     """Assemble Stage 3 OpportunityAnalysisOrchestrator reusing SharedUrlScanPipeline."""
     resolved_url_pipeline = url_pipeline or build_url_scan_pipeline(settings)
@@ -193,7 +201,7 @@ def build_opportunity_orchestrator(
         ),
         url_pipeline=resolved_url_pipeline,
         risk_policy=RiskPolicyEngine(),
-        ai_adapter=build_ai_adapter(settings),
+        ai_adapter=ai_adapter if ai_adapter is not None else build_ai_adapter(settings),
         metadata_repo=metadata_repo,
         ai_timeout_seconds=settings.ai_timeout_seconds,
         ai_semantic_v2=settings.ai_semantic_v2,

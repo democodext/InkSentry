@@ -15,6 +15,7 @@ from app.security.pii_scrubber import PIIScrubber
 from app.security.prompt_defense import PromptDefenseBoundary
 
 _TASK_INSTRUCTION = get_shared_task_instruction()
+DEFAULT_GEMINI_MODEL = "gemini-2.0-flash"
 
 
 class GeminiStructuredAdapter:
@@ -24,7 +25,7 @@ class GeminiStructuredAdapter:
         self,
         api_key: str | None,
         *,
-        model: str = "gemini-2.0-flash",
+        model: str = DEFAULT_GEMINI_MODEL,
         transport: httpx.AsyncBaseTransport | None = None,
     ) -> None:
         self._api_key = api_key.strip() if api_key else ""

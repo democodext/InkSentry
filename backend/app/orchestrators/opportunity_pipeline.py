@@ -19,6 +19,7 @@ from uuid import uuid4
 
 from app.adapters.ai.base import AIAnalysisResult, AIExtractionPort
 from app.classification.context_classifier import ContextClassifier
+from app.core.logging import get_logger
 from app.extraction.opportunity_extractor import OpportunityExtractionService
 from app.opportunity_intel.company_verification import CompanyVerificationService
 from app.opportunity_intel.recruiter_verification import RecruiterVerificationService
@@ -40,6 +41,7 @@ from app.schemas.responses import (
 from app.storage.repositories import ScanMetadataRecord, ScanMetadataRepositoryPort
 
 _MAX_APPLICATION_URLS_TO_SCAN = 5
+logger = get_logger("inksentry.ai")
 
 
 class OpportunityAnalysisOrchestrator:
@@ -104,17 +106,24 @@ class OpportunityAnalysisOrchestrator:
                 )
             else:
                 checks_not_performed.append(f"ai_structured_extraction ({ai_result.provider} unavailable)")
+                error_reason = ai_result.error_reason or f"{ai_result.provider} unavailable."
+                logger.warning(
+                    "AI structured extraction unavailable (%s): %s",
+                    ai_result.provider,
+                    error_reason,
+                    extra={"event": "ai_provider_unavailable"},
+                )
                 check_coverage.append(
                     CheckCoverageDTO(
                         check_name="ai_structured_extraction",
                         category="ai_extraction",
                         status=CheckCoverageStatus.UNAVAILABLE,
                         applicable=True,
-                        detail=ai_result.error_reason or f"{ai_result.provider} unavailable.",
+                        detail=error_reason,
                     )
                 )
                 if ai_result.error_reason:
-                    limitations.append(ai_result.error_reason)
+                    limitations.append(error_reason)
         else:
             # Still inspect for prompt-injection phrasing deterministically via null adapter
             ai_result = await self._ai_adapter.analyze_untrusted_text(

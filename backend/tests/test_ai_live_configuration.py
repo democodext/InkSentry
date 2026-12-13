@@ -1,0 +1,148 @@
+"""Tests for provider model configuration and fail-closed AI adapter behavior."""
+
+from __future__ import annotations
+
+import asyncio
+import json
+
+import httpx
+import pytest
+
+from app.adapters.ai.gemini_adapter import (
+    DEFAULT_GEMINI_MODEL,
+    GeminiStructuredAdapter,
+)
+from app.adapters.ai.openai_adapter import (
+    DEFAULT_OPENAI_MODEL,
+    OpenAIStructuredAdapter,
+)
+from app.core.config import Settings
+from app.dependencies import build_ai_adapter
+
+
+@pytest.mark.parametrize(
+    ("provider", "adapter_type", "default_model"),
+    [
+        ("gemini", GeminiStructuredAdapter, DEFAULT_GEMINI_MODEL),
+        ("openai", OpenAIStructuredAdapter, DEFAULT_OPENAI_MODEL),
+    ],
+)
+def test_ai_adapter_uses_existing_default_model(
+    provider: str,
+    adapter_type: type[GeminiStructuredAdapter] | type[OpenAIStructuredAdapter],
+    default_model: str,
+) -> None:
+    adapter = build_ai_adapter(
+        Settings(_env_file=None, ai_provider=provider, ai_api_key="mock-credential")
+    )
+
+    assert isinstance(adapter, adapter_type)
+    assert adapter._model == default_model
+
+
+@pytest.mark.parametrize(
+    ("provider", "adapter_type"),
+    [
+        ("gemini", GeminiStructuredAdapter),
+        ("openai", OpenAIStructuredAdapter),
+    ],
+)
+def test_ai_model_setting_overrides_provider_default(
+    provider: str,
+    adapter_type: type[GeminiStructuredAdapter] | type[OpenAIStructuredAdapter],
+) -> None:
+    adapter = build_ai_adapter(
+        Settings(
+            _env_file=None,
+            ai_provider=provider,
+            ai_api_key="mock-credential",
+            ai_model="configured-test-model",
+        )
+    )
+
+    assert isinstance(adapter, adapter_type)
+    assert adapter._model == "configured-test-model"
+
+
+def test_ai_model_setting_reads_inksentry_environment_variable(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setenv("INKSENTRY_AI_PROVIDER", "gemini")
+    monkeypatch.setenv("INKSENTRY_AI_MODEL", "environment-test-model")
+    monkeypatch.setenv("INKSENTRY_AI_API_KEY", "mock-credential")
+
+    settings = Settings(_env_file=None)
+    adapter = build_ai_adapter(settings)
+
+    assert settings.ai_model == "environment-test-model"
+    assert isinstance(adapter, GeminiStructuredAdapter)
+    assert adapter._model == "environment-test-model"
+
+
+def _successful_response(provider: str, content: str) -> httpx.Response:
+    if provider == "gemini":
+        return httpx.Response(
+            200,
+            json={
+                "candidates": [
+                    {"content": {"parts": [{"text": content}]}}
+                ]
+            },
+        )
+    return httpx.Response(
+        200,
+        json={"choices": [{"message": {"content": content}}]},
+    )
+
+
+@pytest.mark.parametrize("provider", ["gemini", "openai"])
+@pytest.mark.parametrize(
+    ("failure", "expected_reason"),
+    [
+        ("http_4xx", "HTTP 401"),
+        ("http_5xx", "HTTP 503"),
+        ("timeout", "request timed out"),
+        ("invalid_json", "JSONDecodeError"),
+        ("schema_rejection", "ValidationError"),
+    ],
+)
+def test_provider_failures_return_unavailable_result(
+    provider: str,
+    failure: str,
+    expected_reason: str,
+) -> None:
+    invalid_schema_content = json.dumps({"unexpected_provider_field": True})
+
+    def _handler(request: httpx.Request) -> httpx.Response:
+        if failure == "http_4xx":
+            return httpx.Response(401)
+        if failure == "http_5xx":
+            return httpx.Response(503)
+        if failure == "timeout":
+            raise httpx.ReadTimeout("synthetic transport timeout", request=request)
+        if failure == "invalid_json":
+            return httpx.Response(200, content=b"{")
+        return _successful_response(provider, invalid_schema_content)
+
+    if provider == "gemini":
+        adapter = GeminiStructuredAdapter(
+            "mock-credential",
+            transport=httpx.MockTransport(_handler),
+        )
+    else:
+        adapter = OpenAIStructuredAdapter(
+            "mock-credential",
+            transport=httpx.MockTransport(_handler),
+        )
+
+    result = asyncio.run(
+        adapter.analyze_untrusted_text(
+            text="Synthetic input used only by this mocked adapter test.",
+            title=None,
+            timeout_seconds=1.0,
+        )
+    )
+
+    assert result.used_ai is False
+    assert result.output is None
+    assert expected_reason.lower() in (result.error_reason or "").lower()
