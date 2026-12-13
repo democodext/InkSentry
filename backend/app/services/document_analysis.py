@@ -84,6 +84,15 @@ _DOCX_HYPERLINK_REL = (
 
 
 @dataclass(frozen=True, slots=True)
+class QrDecodeResult:
+    """Result and availability state of OpenCV QR decoding for one image."""
+
+    contents: list[str] = field(default_factory=list)
+    status: Literal["completed", "unavailable", "failed"] = "completed"
+    reason: str | None = None
+
+
+@dataclass(frozen=True, slots=True)
 class ExtractedDocumentPayload:
     """In-memory extracted document text, URLs, OCR metadata, and coverage."""
 
@@ -100,6 +109,8 @@ class ExtractedDocumentPayload:
     ocr_coverage: Literal["not_needed", "full", "partial", "unavailable", "failed"] = "not_needed"
     ocr_confidence: float | None = None
     qr_contents: list[str] = field(default_factory=list)
+    qr_coverage: Literal["not_needed", "completed", "partial", "unavailable", "failed"] = "not_needed"
+    qr_status_reason: str | None = None
     page_coverage: list[DocumentPageCoverageDTO] = field(default_factory=list)
     ocr_required: bool = False
 
@@ -420,15 +431,33 @@ class DocumentExtractionService:
             Image.MAX_IMAGE_PIXELS = previous_max
 
     @staticmethod
-    def _decode_qr_codes(clean_png_bytes: bytes) -> list[str]:
-        """Extract QR payloads deterministically as untrusted strings using OpenCV."""
-        if cv2 is None or np is None:
-            return []
+    def is_qr_decoder_available() -> bool:
+        """Return True when OpenCV and NumPy QR decoding dependencies are ready."""
+        return bool(
+            cv2 is not None
+            and np is not None
+            and hasattr(cv2, "QRCodeDetector")
+            and hasattr(cv2, "imdecode")
+        )
+
+    @staticmethod
+    def _decode_qr_codes_with_status(clean_png_bytes: bytes) -> QrDecodeResult:
+        """Extract QR payloads deterministically with explicit dependency/error reporting."""
+        if not DocumentExtractionService.is_qr_decoder_available():
+            return QrDecodeResult(
+                contents=[],
+                status="unavailable",
+                reason="QR_DECODER_UNAVAILABLE: OpenCV QR decoder is unavailable; QR codes could not be inspected.",
+            )
         try:
             arr = np.frombuffer(clean_png_bytes, dtype=np.uint8)
             mat = cv2.imdecode(arr, cv2.IMREAD_COLOR)
             if mat is None:
-                return []
+                return QrDecodeResult(
+                    contents=[],
+                    status="failed",
+                    reason="QR_DECODER_FAILED: Image bytes could not be decoded for QR scanning.",
+                )
             detector = cv2.QRCodeDetector()
             results: list[str] = []
 
@@ -448,9 +477,18 @@ class DocumentExtractionService:
             if not results:
                 bordered = cv2.copyMakeBorder(mat, 24, 24, 24, 24, cv2.BORDER_CONSTANT, value=(255, 255, 255))
                 _scan_matrix(bordered)
-            return results[:20]
+            return QrDecodeResult(contents=results[:20], status="completed", reason=None)
         except Exception:
-            return []
+            return QrDecodeResult(
+                contents=[],
+                status="failed",
+                reason="QR_DECODER_FAILED: QR code scanning failed unexpectedly while inspecting the image.",
+            )
+
+    @staticmethod
+    def _decode_qr_codes(clean_png_bytes: bytes) -> list[str]:
+        """Extract QR payloads deterministically as untrusted strings using OpenCV."""
+        return DocumentExtractionService._decode_qr_codes_with_status(clean_png_bytes).contents
 
     def _run_ocr_on_png(self, clean_png_bytes: bytes, *, page_number: int, timeout_seconds: float) -> OCRResult:
         try:
@@ -476,7 +514,8 @@ class DocumentExtractionService:
     ) -> ExtractedDocumentPayload:
         doc_type: Literal["jpg", "jpeg", "png"] = ext.lstrip(".")  # type: ignore[assignment]
         clean_png = self._decode_safe_image(raw_bytes, expected_ext=ext)
-        qr_contents = self._decode_qr_codes(clean_png)
+        qr_res = self._decode_qr_codes_with_status(clean_png)
+        qr_contents = qr_res.contents
         ocr_res = self._run_ocr_on_png(
             clean_png,
             page_number=1,
@@ -484,6 +523,8 @@ class DocumentExtractionService:
         )
 
         warnings: list[str] = []
+        if qr_res.status in {"unavailable", "failed"} and qr_res.reason:
+            warnings.append(qr_res.reason)
         extracted_text = (ocr_res.text or "").strip()[:_MAX_EXTRACTED_TEXT_CHARS]
         extracted_urls: list[str] = []
 
@@ -550,6 +591,8 @@ class DocumentExtractionService:
             ocr_coverage=ocr_coverage,
             ocr_confidence=ocr_res.mean_confidence,
             qr_contents=qr_contents,
+            qr_coverage=qr_res.status,
+            qr_status_reason=qr_res.reason,
             page_coverage=[
                 DocumentPageCoverageDTO(
                     page_number=1,
@@ -639,6 +682,11 @@ class DocumentExtractionService:
         ocr_failed_pages = 0
         ocr_unavailable = False
         ocr_confidences: list[float] = []
+        qr_needed_images = 0
+        qr_completed_images = 0
+        qr_failed_images = 0
+        qr_unavailable = False
+        qr_status_reason: str | None = None
         ocr_deadline = time.monotonic() + self._ocr_timeout_seconds
 
         for page_num, page in enumerate(reader.pages, start=1):
@@ -672,9 +720,23 @@ class DocumentExtractionService:
                 page_pngs = self._collect_pdf_page_images(page, page_num)
                 if page_pngs or not native_text:
                     for png_bytes in page_pngs:
-                        for qr_val in self._decode_qr_codes(png_bytes):
-                            if qr_val not in qr_contents:
-                                qr_contents.append(qr_val)
+                        qr_needed_images += 1
+                        qr_res = self._decode_qr_codes_with_status(png_bytes)
+                        if qr_res.status == "unavailable":
+                            qr_unavailable = True
+                            qr_status_reason = qr_status_reason or qr_res.reason
+                            if qr_res.reason and qr_res.reason not in warnings:
+                                warnings.append(qr_res.reason)
+                        elif qr_res.status == "failed":
+                            qr_failed_images += 1
+                            qr_status_reason = qr_status_reason or qr_res.reason
+                            if qr_res.reason and qr_res.reason not in warnings:
+                                warnings.append(qr_res.reason)
+                        else:
+                            qr_completed_images += 1
+                            for qr_val in qr_res.contents:
+                                if qr_val not in qr_contents:
+                                    qr_contents.append(qr_val)
 
                     if page_pngs:
                         ocr_needed_pages += 1
@@ -780,6 +842,17 @@ class DocumentExtractionService:
         else:
             ocr_cov = "partial"
 
+        if qr_needed_images == 0:
+            qr_cov: Literal["not_needed", "completed", "partial", "unavailable", "failed"] = "not_needed"
+        elif qr_unavailable and qr_completed_images == 0:
+            qr_cov = "unavailable"
+        elif qr_failed_images > 0 and qr_completed_images == 0:
+            qr_cov = "failed"
+        elif qr_completed_images == qr_needed_images and not qr_unavailable and qr_failed_images == 0:
+            qr_cov = "completed"
+        else:
+            qr_cov = "partial"
+
         coverage: Literal["full", "partial", "empty"] = "full"
         if not combined and not extracted_urls:
             coverage = "empty"
@@ -807,6 +880,8 @@ class DocumentExtractionService:
             ocr_coverage=ocr_cov,
             ocr_confidence=mean_ocr_conf,
             qr_contents=qr_contents[:20],
+            qr_coverage=qr_cov,
+            qr_status_reason=qr_status_reason,
             page_coverage=page_coverage[:25],
             ocr_required=ocr_needed_pages > 0,
         )
@@ -854,6 +929,63 @@ def _ocr_coverage_entry(doc_payload: ExtractedDocumentPayload) -> CheckCoverageD
     )
 
 
+def _qr_coverage_entry(doc_payload: ExtractedDocumentPayload) -> CheckCoverageDTO:
+    if doc_payload.qr_coverage == "not_needed":
+        return CheckCoverageDTO(
+            check_name="document_qr_scan",
+            category="document_extraction",
+            status=CheckCoverageStatus.SKIPPED,
+            applicable=False,
+            detail="No image or scanned PDF page required QR code scanning.",
+        )
+    if doc_payload.qr_coverage == "completed":
+        qr_count = len(doc_payload.qr_contents)
+        detail = (
+            f"QR decoding completed; extracted {qr_count} QR payload(s)."
+            if qr_count > 0
+            else "QR decoding completed; no QR code detected in image."
+        )
+        return CheckCoverageDTO(
+            check_name="document_qr_scan",
+            category="document_extraction",
+            status=CheckCoverageStatus.COMPLETED,
+            applicable=True,
+            detail=detail,
+        )
+    if doc_payload.qr_coverage == "partial":
+        return CheckCoverageDTO(
+            check_name="document_qr_scan",
+            category="document_extraction",
+            status=CheckCoverageStatus.PARTIAL,
+            applicable=True,
+            detail=(
+                doc_payload.qr_status_reason
+                or "QR scanning completed for some document images but failed or was unavailable on others."
+            ),
+        )
+    if doc_payload.qr_coverage == "failed":
+        return CheckCoverageDTO(
+            check_name="document_qr_scan",
+            category="document_extraction",
+            status=CheckCoverageStatus.FAILED,
+            applicable=True,
+            detail=(
+                doc_payload.qr_status_reason
+                or "QR_DECODER_FAILED: QR code scanning failed while inspecting document images."
+            ),
+        )
+    return CheckCoverageDTO(
+        check_name="document_qr_scan",
+        category="document_extraction",
+        status=CheckCoverageStatus.UNAVAILABLE,
+        applicable=True,
+        detail=(
+            doc_payload.qr_status_reason
+            or "QR_DECODER_UNAVAILABLE: OpenCV QR decoder is unavailable; QR codes could not be inspected."
+        ),
+    )
+
+
 async def analyze_uploaded_document(
     *,
     filename: str,
@@ -891,6 +1023,7 @@ async def analyze_uploaded_document(
         warnings=doc_payload.warnings,
     )
     ocr_cov_entry = _ocr_coverage_entry(doc_payload)
+    qr_cov_entry = _qr_coverage_entry(doc_payload)
 
     if not doc_payload.extracted_text and not doc_payload.extracted_urls:
         empty_cov = [
@@ -908,6 +1041,7 @@ async def analyze_uploaded_document(
                 detail="Document yielded no extractable text or URLs.",
             ),
             ocr_cov_entry,
+            qr_cov_entry,
             CheckCoverageDTO(
                 check_name="opportunity_analysis",
                 category="content_analysis",
@@ -926,9 +1060,20 @@ async def analyze_uploaded_document(
         performed = ["document_validation", "document_text_extraction"]
         if doc_payload.ocr_performed:
             performed.append("document_ocr")
+        if doc_payload.qr_coverage == "completed":
+            performed.append("document_qr_scan")
         not_performed = ["opportunity_analysis", "url_threat_intelligence", "live_web_research"]
         if doc_payload.ocr_coverage in {"unavailable", "failed"}:
             not_performed.insert(0, f"document_ocr ({doc_payload.ocr_coverage})")
+        if doc_payload.qr_coverage in {"unavailable", "failed"}:
+            not_performed.insert(0, f"document_qr_scan ({doc_payload.qr_coverage})")
+        empty_unavailable = ["Document text / OCR extraction"]
+        if doc_payload.qr_coverage in {"unavailable", "failed"}:
+            empty_unavailable.append(
+                "QR code inspection (QR_DECODER_UNAVAILABLE)"
+                if doc_payload.qr_coverage == "unavailable"
+                else "QR code inspection (QR_DECODER_FAILED)"
+            )
         empty_doc_ver = DocumentVerificationDTO(
             verification_status="UNABLE TO VERIFY",
             company_verification=VerificationStatus.UNABLE_TO_VERIFY,
@@ -941,7 +1086,7 @@ async def analyze_uploaded_document(
                 live_research_status="not_configured",
                 status_reason="Document contained no readable text or URLs to research.",
             ),
-            unavailable_checks=["Document text / OCR extraction"],
+            unavailable_checks=empty_unavailable,
             research_coverage=empty_cov,
             limitations=doc_payload.warnings
             or ["No readable text or links could be extracted from the uploaded document."],
@@ -1010,6 +1155,7 @@ async def analyze_uploaded_document(
             detail=f"Extracted {len(doc_payload.extracted_text)} chars and {len(doc_payload.extracted_urls)} URL(s).",
         ),
         ocr_cov_entry,
+        qr_cov_entry,
     ]
 
     if research_orchestrator is not None:
@@ -1048,13 +1194,19 @@ async def analyze_uploaded_document(
         extra_warnings=doc_payload.warnings,
     )
 
+    extra_performed = list(final_report.checks_performed)
+    if doc_payload.qr_coverage == "completed" and "document_qr_scan" not in extra_performed:
+        extra_performed.append("document_qr_scan")
     extra_not_performed = list(final_report.checks_not_performed)
     if doc_payload.ocr_coverage in {"unavailable", "failed"}:
         extra_not_performed.append(f"document_ocr ({doc_payload.ocr_coverage})")
+    if doc_payload.qr_coverage in {"unavailable", "failed"}:
+        extra_not_performed.append(f"document_qr_scan ({doc_payload.qr_coverage})")
 
     return final_report.model_copy(
         update={
             "document_analysis": doc_dto,
+            "checks_performed": list(dict.fromkeys(extra_performed)),
             "checks_not_performed": list(dict.fromkeys(extra_not_performed)),
         }
     )

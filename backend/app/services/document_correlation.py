@@ -690,8 +690,29 @@ class DocumentCorrelationEngine:
         else:
             checks_performed.append("live_web_research")
 
-        # Keep existing policy logic authoritative; mark critical_checks_failed only if OCR failed without readable URLs/text or existing policy says unable
-        critical_failed = base_report.status == RiskStatus.UNABLE_TO_VERIFY and not combined_findings
+        # Keep existing policy logic authoritative; mark critical_checks_failed if base was unable without findings or QR scan failed/unavailable
+        qr_cov_incomplete = [
+            entry
+            for entry in pre_coverage
+            if entry.check_name == "document_qr_scan"
+            and entry.status in {CheckCoverageStatus.UNAVAILABLE, CheckCoverageStatus.FAILED}
+        ]
+        for entry in qr_cov_incomplete:
+            label = f"document_qr_scan ({entry.status.value})"
+            if label not in checks_not_performed:
+                checks_not_performed.append(label)
+            if entry.detail and entry.detail not in limitations:
+                limitations.append(entry.detail)
+            unavailable_checks.append(
+                "QR code inspection (QR_DECODER_UNAVAILABLE)"
+                if entry.status == CheckCoverageStatus.UNAVAILABLE
+                else "QR code inspection (QR_DECODER_FAILED)"
+            )
+
+        critical_failed = (
+            (base_report.status == RiskStatus.UNABLE_TO_VERIFY and not combined_findings)
+            or bool(qr_cov_incomplete)
+        )
         policy_eval = self._risk_policy.evaluate(
             findings=combined_findings,
             coverage=CoverageTelemetry(
@@ -732,6 +753,7 @@ class DocumentCorrelationEngine:
             company_ver_status == VerificationStatus.CORROBORATED
             and (not cert_id or cert_ver_status == VerificationStatus.CORROBORATED)
             and q3_status == "verified"
+            and not qr_cov_incomplete
         ):
             doc_ver_status = "VERIFIED"
         elif verified_claims:
