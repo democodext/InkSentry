@@ -9,6 +9,7 @@ from pydantic import ValidationError
 
 from app.adapters.ai.base import AIAnalysisResult
 from app.ai.claim_verifier import verify_claims
+from app.ai.provider_errors import provider_http_error_reason
 from app.ai.semantic_prompt import gemini_response_schema, get_shared_task_instruction
 from app.schemas.ai_contracts import AI_PROMPT_VERSION, AIStructuredOpportunityOutput
 from app.security.pii_scrubber import PIIScrubber
@@ -114,7 +115,7 @@ class GeminiStructuredAdapter:
                 used_ai=False,
                 provider=self.provider_name,
                 injection_signals=envelope.injection_signals,
-                error_reason=f"Gemini returned HTTP {resp.status_code}.",
+                error_reason=provider_http_error_reason("Gemini", resp),
                 scrubbed_text=scrubbed.scrubbed_text,
                 prompt_version=AI_PROMPT_VERSION,
             )

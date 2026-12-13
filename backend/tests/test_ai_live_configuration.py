@@ -79,6 +79,16 @@ def test_ai_model_setting_reads_inksentry_environment_variable(
     assert adapter._model == "environment-test-model"
 
 
+def test_ai_timeout_environment_override_keeps_existing_default(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.delenv("INKSENTRY_AI_TIMEOUT_SECONDS", raising=False)
+    assert Settings(_env_file=None).ai_timeout_seconds == 6.0
+
+    monkeypatch.setenv("INKSENTRY_AI_TIMEOUT_SECONDS", "20")
+    assert Settings(_env_file=None).ai_timeout_seconds == 20.0
+
+
 def _successful_response(provider: str, content: str) -> httpx.Response:
     if provider == "gemini":
         return httpx.Response(
@@ -146,3 +156,56 @@ def test_provider_failures_return_unavailable_result(
     assert result.used_ai is False
     assert result.output is None
     assert expected_reason.lower() in (result.error_reason or "").lower()
+
+
+@pytest.mark.parametrize("provider", ["gemini", "openai"])
+def test_http_error_detail_is_limited_and_api_key_redacted(provider: str) -> None:
+    fake_key = "AIza" + "FAKE" + "KEY" + "0123456789ABCDEF"
+    submitted_text = "Synthetic request text that must not appear in diagnostics."
+
+    def _handler(_request: httpx.Request) -> httpx.Response:
+        return httpx.Response(
+            400,
+            json={
+                "error": {
+                    "code": 400,
+                    "status": "INVALID_ARGUMENT",
+                    "message": (
+                        f"Unsupported response schema; invalid key {fake_key}. "
+                        + ("x" * 400)
+                    ),
+                },
+                "debug": "must-not-be-copied",
+                "request_text": submitted_text,
+            },
+        )
+
+    if provider == "gemini":
+        adapter = GeminiStructuredAdapter(
+            "mock-credential",
+            transport=httpx.MockTransport(_handler),
+        )
+    else:
+        adapter = OpenAIStructuredAdapter(
+            "mock-credential",
+            transport=httpx.MockTransport(_handler),
+        )
+
+    result = asyncio.run(
+        adapter.analyze_untrusted_text(
+            text=submitted_text,
+            title=None,
+            timeout_seconds=1.0,
+        )
+    )
+    error_reason = result.error_reason or ""
+
+    assert result.used_ai is False
+    assert "HTTP 400" in error_reason
+    assert "INVALID_ARGUMENT" in error_reason
+    assert "Unsupported response schema" in error_reason
+    assert "[REDACTED_KEY]" in error_reason
+    assert fake_key not in error_reason
+    assert submitted_text not in error_reason
+    assert "must-not-be-copied" not in error_reason
+    assert len(error_reason) <= 300

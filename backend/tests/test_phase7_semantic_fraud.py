@@ -341,9 +341,19 @@ def test_provider_failure_logs_safe_reason_and_preserves_deterministic_scan(
     caplog: pytest.LogCaptureFixture,
 ) -> None:
     text = "Selected for the internship. Pay a Rs 1,500 registration fee today to confirm your role."
+    fake_key = "AIza" + "FAKE" + "KEY" + "0123456789ABCDEF"
 
     def _handler(_request: httpx.Request) -> httpx.Response:
-        return httpx.Response(503)
+        return httpx.Response(
+            400,
+            json={
+                "error": {
+                    "status": "INVALID_ARGUMENT",
+                    "message": f"Unsupported response schema; invalid key {fake_key}.",
+                },
+                "request_text": text,
+            },
+        )
 
     baseline_dir = tmp_path / "baseline"
     failed_dir = tmp_path / "failed"
@@ -382,12 +392,17 @@ def test_provider_failure_logs_safe_reason_and_preserves_deterministic_scan(
         if item.check_name == "ai_structured_extraction"
     )
     assert ai_coverage.status == CheckCoverageStatus.UNAVAILABLE
-    assert ai_coverage.detail == "Gemini returned HTTP 503."
+    assert "Gemini returned HTTP 400." in (ai_coverage.detail or "")
+    assert "Unsupported response schema" in (ai_coverage.detail or "")
+    assert "INVALID_ARGUMENT" in (ai_coverage.detail or "")
+    assert fake_key not in (ai_coverage.detail or "")
     assert failed.status == baseline.status
     assert [finding.signal_code for finding in failed.findings] == [
         finding.signal_code for finding in baseline.findings
     ]
-    assert "Gemini returned HTTP 503." in caplog.text
+    assert "Gemini returned HTTP 400." in caplog.text
+    assert "Unsupported response schema" in caplog.text
+    assert fake_key not in caplog.text
     assert text not in caplog.text
     assert "mock-credential" not in caplog.text
 
