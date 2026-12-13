@@ -19,10 +19,12 @@ from uuid import uuid4
 
 from app.adapters.ai.base import AIAnalysisResult, AIExtractionPort
 from app.classification.context_classifier import ContextClassifier
+from app.core.logging import get_logger
 from app.extraction.opportunity_extractor import OpportunityExtractionService
 from app.opportunity_intel.company_verification import CompanyVerificationService
 from app.opportunity_intel.recruiter_verification import RecruiterVerificationService
 from app.opportunity_intel.signal_engine import OpportunitySignalEngine
+from app.opportunity_intel.ai_claim_findings import build_ai_claim_findings
 from app.orchestrators.url_pipeline import SharedUrlScanPipeline, SingleUrlExecution
 from app.risk.policy import CoverageTelemetry, RiskPolicyEngine
 from app.schemas.common import CheckCoverageStatus, ContextCategory, RiskStatus, VerificationStatus
@@ -39,6 +41,7 @@ from app.schemas.responses import (
 from app.storage.repositories import ScanMetadataRecord, ScanMetadataRepositoryPort
 
 _MAX_APPLICATION_URLS_TO_SCAN = 5
+logger = get_logger("inksentry.ai")
 
 
 class OpportunityAnalysisOrchestrator:
@@ -57,6 +60,7 @@ class OpportunityAnalysisOrchestrator:
         ai_adapter: AIExtractionPort,
         metadata_repo: ScanMetadataRepositoryPort | None = None,
         ai_timeout_seconds: float = 6.0,
+        ai_semantic_v2: bool = False,
     ) -> None:
         self._classifier = classifier
         self._extractor = extractor
@@ -68,6 +72,7 @@ class OpportunityAnalysisOrchestrator:
         self._ai_adapter = ai_adapter
         self._metadata_repo = metadata_repo
         self._ai_timeout_seconds = ai_timeout_seconds
+        self._ai_semantic_v2 = ai_semantic_v2
 
     async def analyze_envelope(self, envelope: ContentEnvelope) -> RiskReportResponse:
         """Execute Stage 3 full pipeline: INGEST -> EXTRACT -> CLASSIFY -> VERIFY -> AGGREGATE -> REPORT."""
@@ -101,17 +106,24 @@ class OpportunityAnalysisOrchestrator:
                 )
             else:
                 checks_not_performed.append(f"ai_structured_extraction ({ai_result.provider} unavailable)")
+                error_reason = ai_result.error_reason or f"{ai_result.provider} unavailable."
+                logger.warning(
+                    "AI structured extraction unavailable (%s): %s",
+                    ai_result.provider,
+                    error_reason,
+                    extra={"event": "ai_provider_unavailable"},
+                )
                 check_coverage.append(
                     CheckCoverageDTO(
                         check_name="ai_structured_extraction",
                         category="ai_extraction",
                         status=CheckCoverageStatus.UNAVAILABLE,
                         applicable=True,
-                        detail=ai_result.error_reason or f"{ai_result.provider} unavailable.",
+                        detail=error_reason,
                     )
                 )
                 if ai_result.error_reason:
-                    limitations.append(ai_result.error_reason)
+                    limitations.append(error_reason)
         else:
             # Still inspect for prompt-injection phrasing deterministically via null adapter
             ai_result = await self._ai_adapter.analyze_untrusted_text(
@@ -376,6 +388,24 @@ class OpportunityAnalysisOrchestrator:
             scanned_urls=scanned_url_dtos,
             ai_result=ai_result,
         )
+        if self._ai_semantic_v2 and ai_result is not None and ai_result.used_ai:
+            if ai_result.output is not None and ai_result.output.semantic_intent:
+                limitations.append(
+                    f"AI semantic intent: {ai_result.output.semantic_intent}"
+                )
+            post_offer_verified_onboarding = bool(extraction.claims.identity_data_requests) and all(
+                req.process_stage == "post_offer_verified_onboarding"
+                and req.proportionate
+                and req.independently_verifiable
+                for req in extraction.claims.identity_data_requests
+            )
+            opp_findings.extend(
+                build_ai_claim_findings(
+                    ai_result,
+                    now,
+                    post_offer_verified_onboarding=post_offer_verified_onboarding,
+                )
+            )
         checks_performed.append("opportunity_signal_rules")
         check_coverage.append(
             CheckCoverageDTO(

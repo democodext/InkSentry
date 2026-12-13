@@ -17,6 +17,9 @@ class AIAnalysisResult:
     output: AIStructuredOpportunityOutput | None = None
     injection_signals: list[str] = field(default_factory=list)
     error_reason: str | None = None
+    scrubbed_text: str = ""
+    prompt_version: str = ""
+    dropped_claims: int = 0
 
 
 class AIExtractionPort(Protocol):

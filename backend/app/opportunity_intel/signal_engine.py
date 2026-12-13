@@ -733,18 +733,38 @@ class OpportunitySignalEngine:
                 task_scam_signals,
                 key=lambda s: {"critical": 4, "high": 3, "medium": 2, "low": 1}.get(s.severity.value, 1),
             )
+            all_ai_task_signals = all(
+                s.extraction_method == "ai_structured"
+                for s in task_scam_signals
+            )
             findings.append(
                 FindingDTO(
                     signal_code="SEM_TASK_OR_COERCION_SCAM",
                     title="Task-Scam or Coercive Recruitment Pattern Detected",
                     description="; ".join(s.description for s in task_scam_signals[:2]),
-                    severity=top_sig.severity,
-                    evidence_strength=EvidenceStrength.STRONG,
-                    source_type=SourceType.DETERMINISTIC_RULE,
-                    source_reference="Rule:SEM_TASK_01",
+                    severity=Severity.MEDIUM if all_ai_task_signals else top_sig.severity,
+                    evidence_strength=(
+                        EvidenceStrength.MODERATE
+                        if all_ai_task_signals
+                        else EvidenceStrength.STRONG
+                    ),
+                    source_type=(
+                        SourceType.AI_EXTRACTOR
+                        if all_ai_task_signals
+                        else SourceType.DETERMINISTIC_RULE
+                    ),
+                    source_reference=(
+                        f"ai:{ai_result.prompt_version}"
+                        if all_ai_task_signals and ai_result is not None
+                        else "Rule:SEM_TASK_01"
+                    ),
                     observed_at=now,
                     checked_at=now,
-                    method="semantic_manipulation_rules",
+                    method=(
+                        "ai_structured"
+                        if all_ai_task_signals
+                        else "semantic_manipulation_rules"
+                    ),
                     coverage=CheckCoverageStatus.COMPLETED,
                     correlation_group="task_scam_manipulation",
                     recommended_action=(
@@ -851,6 +871,10 @@ class OpportunitySignalEngine:
                 or any(req.risk_level == "medium" for req in claims.identity_data_requests)
             )
         ):
+            ai_only_identity_request = bool(claims.identity_data_requests) and all(
+                req.provenance.startswith("ai_adapter:")
+                for req in claims.identity_data_requests
+            )
             findings.append(
                 FindingDTO(
                     signal_code="OPP_EARLY_IDENTITY_DOC_REQUEST",
@@ -858,11 +882,19 @@ class OpportunitySignalEngine:
                     description="Submission mentions Aadhaar, PAN, SSN, or passport copies during initial outreach.",
                     severity=Severity.MEDIUM,
                     evidence_strength=EvidenceStrength.MODERATE,
-                    source_type=SourceType.DETERMINISTIC_RULE,
-                    source_reference="Rule:OPP_PII_01",
+                    source_type=(
+                        SourceType.AI_EXTRACTOR
+                        if ai_only_identity_request
+                        else SourceType.DETERMINISTIC_RULE
+                    ),
+                    source_reference=(
+                        f"ai:{ai_result.prompt_version}"
+                        if ai_only_identity_request and ai_result is not None
+                        else "Rule:OPP_PII_01"
+                    ),
                     observed_at=now,
                     checked_at=now,
-                    method="opportunity_privacy_rules",
+                    method="ai_structured" if ai_only_identity_request else "opportunity_privacy_rules",
                     coverage=CheckCoverageStatus.COMPLETED,
                     correlation_group="credential_privacy_risk",
                 )
@@ -877,6 +909,14 @@ class OpportunitySignalEngine:
                 c.severity in {Severity.HIGH, Severity.CRITICAL}
                 for c in claims.contextual_contradictions
             )
+            deterministic_contradictions = [
+                c
+                for c in claims.contextual_contradictions
+                if c.contradiction_type != "ai_detected_inconsistency"
+            ]
+            ai_only_contradiction = bool(contradiction_texts) and not bool(
+                deterministic_contradictions
+            )
             findings.append(
                 FindingDTO(
                     signal_code="OPP_CONTRADICTORY_DETAILS",
@@ -884,17 +924,27 @@ class OpportunitySignalEngine:
                     description="; ".join(contradiction_texts[:3]),
                     severity=Severity.HIGH if has_high_contradiction else Severity.MEDIUM,
                     evidence_strength=(
-                        EvidenceStrength.STRONG if has_high_contradiction else EvidenceStrength.MODERATE
+                        EvidenceStrength.WEAK
+                        if ai_only_contradiction
+                        else (
+                            EvidenceStrength.STRONG
+                            if has_high_contradiction
+                            else EvidenceStrength.MODERATE
+                        )
                     ),
                     source_type=(
-                        SourceType.DETERMINISTIC_RULE
-                        if claims.contextual_contradictions
-                        else SourceType.AI_EXTRACTOR
+                        SourceType.AI_EXTRACTOR
+                        if ai_only_contradiction
+                        else SourceType.DETERMINISTIC_RULE
                     ),
-                    source_reference="Rule:SEM_CONSISTENCY_01" if claims.contextual_contradictions else "AI:ConsistencyCheck",
+                    source_reference=(
+                        f"ai:{ai_result.prompt_version}"
+                        if ai_only_contradiction and ai_result is not None
+                        else "Rule:SEM_CONSISTENCY_01"
+                    ),
                     observed_at=now,
                     checked_at=now,
-                    method="semantic_consistency_check" if claims.contextual_contradictions else "ai_assisted_consistency",
+                    method="ai_structured" if ai_only_contradiction else "semantic_consistency_check",
                     coverage=CheckCoverageStatus.COMPLETED,
                     correlation_group="opportunity_consistency",
                 )

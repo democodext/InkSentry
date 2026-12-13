@@ -1,6 +1,10 @@
 """Tests for deterministic RiskPolicyEngine and correlation-group deduplication."""
 
-from app.risk.policy import CoverageTelemetry, RiskPolicyEngine
+from app.risk.policy import (
+    CoverageTelemetry,
+    RiskPolicyEngine,
+    deduplicate_correlated_findings,
+)
 from app.schemas.common import CheckCoverageStatus, EvidenceStrength, RiskStatus, Severity, SourceType
 from app.schemas.responses import FindingDTO
 
@@ -70,6 +74,91 @@ def test_independent_moderate_signals_escalate_to_high_risk() -> None:
         coverage=CoverageTelemetry(checks_performed=["email_headers", "url_pipeline"]),
     )
     assert res.status == RiskStatus.HIGH_RISK_SUSPICIOUS
+
+
+def test_ai_only_moderate_findings_cannot_trigger_high_risk() -> None:
+    engine = RiskPolicyEngine()
+    res = engine.evaluate(
+        findings=[
+            _finding(
+                "AI_TASK_CUE",
+                source_type=SourceType.AI_EXTRACTOR,
+                correlation_group="task_scam_manipulation",
+            ),
+            _finding(
+                "AI_PRESSURE_CUE",
+                source_type=SourceType.AI_EXTRACTOR,
+                correlation_group="recruitment_manipulation",
+            ),
+        ],
+        coverage=CoverageTelemetry(checks_performed=["opportunity_signal_rules"]),
+    )
+    assert res.status == RiskStatus.NEEDS_VERIFICATION
+
+
+def test_ai_cue_plus_deterministic_moderate_in_different_groups_allows_high_risk() -> None:
+    engine = RiskPolicyEngine()
+    res = engine.evaluate(
+        findings=[
+            _finding(
+                "AI_TASK_CUE",
+                source_type=SourceType.AI_EXTRACTOR,
+                correlation_group="task_scam_manipulation",
+            ),
+            _finding(
+                "RULE_FREE_WEBMAIL",
+                source_type=SourceType.DETERMINISTIC_RULE,
+                correlation_group="recruiter_identity",
+            ),
+        ],
+        coverage=CoverageTelemetry(checks_performed=["opportunity_signal_rules"]),
+    )
+    assert res.status == RiskStatus.HIGH_RISK_SUSPICIOUS
+
+
+def test_strong_ai_only_plus_two_deterministic_moderates_allows_high_risk() -> None:
+    engine = RiskPolicyEngine()
+    res = engine.evaluate(
+        findings=[
+            _finding(
+                "AI_STRONG_CUE",
+                severity=Severity.HIGH,
+                strength=EvidenceStrength.STRONG,
+                source_type=SourceType.AI_EXTRACTOR,
+                correlation_group="task_scam_manipulation",
+            ),
+            _finding(
+                "RULE_REPLY_TO_MISMATCH",
+                source_type=SourceType.DETERMINISTIC_RULE,
+                correlation_group="sender_identity",
+            ),
+            _finding(
+                "RULE_FREE_WEBMAIL",
+                source_type=SourceType.DETERMINISTIC_RULE,
+                correlation_group="recruiter_identity",
+            ),
+        ],
+        coverage=CoverageTelemetry(checks_performed=["opportunity_signal_rules"]),
+    )
+    assert res.status == RiskStatus.HIGH_RISK_SUSPICIOUS
+
+
+def test_deterministic_wins_equal_strength_severity_tie_in_same_group() -> None:
+    ai_finding = _finding(
+        "AI_FEE_CUE",
+        source_type=SourceType.AI_EXTRACTOR,
+        correlation_group="financial_fee_demand",
+    )
+    deterministic_finding = _finding(
+        "RULE_REGISTRATION_FEE",
+        source_type=SourceType.DETERMINISTIC_RULE,
+        correlation_group="financial_fee_demand",
+    )
+
+    deduped = deduplicate_correlated_findings([ai_finding, deterministic_finding])
+
+    assert len(deduped) == 1
+    assert deduped[0].signal_code == "RULE_REGISTRATION_FEE"
 
 
 def test_unable_to_verify_when_critical_checks_fail_or_none_performed() -> None:

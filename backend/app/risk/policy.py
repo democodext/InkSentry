@@ -141,7 +141,11 @@ def deduplicate_correlated_findings(findings: list[FindingDTO]) -> list[FindingD
 
         candidate_rank = (_STRENGTH_RANK[finding.evidence_strength], _SEVERITY_RANK[finding.severity])
         current_rank = (_STRENGTH_RANK[current.evidence_strength], _SEVERITY_RANK[current.severity])
-        if candidate_rank > current_rank:
+        if candidate_rank > current_rank or (
+            candidate_rank == current_rank
+            and current.source_type == SourceType.AI_EXTRACTOR
+            and finding.source_type != SourceType.AI_EXTRACTOR
+        ):
             best_by_group[group_key] = finding
 
     return list(best_by_group.values())
@@ -187,8 +191,20 @@ class RiskPolicyEngine:
             f for f in risk_findings if f.evidence_strength == EvidenceStrength.WEAK
         ]
 
-        if strong_risks or len(moderate_risks) >= 2:
+        non_ai_strong = any(
+            f.source_type != SourceType.AI_EXTRACTOR
+            for f in strong_risks
+        )
+        non_ai_moderate = any(
+            f.source_type != SourceType.AI_EXTRACTOR
+            for f in moderate_risks
+        )
+        has_moderate_pair_with_non_ai = len(moderate_risks) >= 2 and non_ai_moderate
+
+        if non_ai_strong or has_moderate_pair_with_non_ai:
             return self._build_evaluation(RiskStatus.HIGH_RISK_SUSPICIOUS, deduped, coverage, limitations)
+        if strong_risks or len(moderate_risks) >= 2:
+            return self._build_evaluation(RiskStatus.NEEDS_VERIFICATION, deduped, coverage, limitations)
 
         # Rule 3: Single Moderate signal OR >= 2 independent Weak signals -> NEEDS VERIFICATION
         if len(moderate_risks) == 1 or len(weak_risks) >= 2:

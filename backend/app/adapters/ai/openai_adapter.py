@@ -8,22 +8,18 @@ import httpx
 from pydantic import ValidationError
 
 from app.adapters.ai.base import AIAnalysisResult
-from app.schemas.ai_contracts import AIStructuredOpportunityOutput
+from app.ai.claim_verifier import verify_claims
+from app.ai.claim_validation import validate_ai_claims
+from app.ai.provider_errors import provider_http_error_reason
+from app.ai.semantic_prompt import get_shared_task_instruction, strict_json_schema
+from app.schemas.ai_contracts import AI_PROMPT_VERSION, AIStructuredOpportunityOutput
 from app.security.pii_scrubber import PIIScrubber
 from app.security.prompt_defense import PromptDefenseBoundary
 
 _OPENAI_ENDPOINT = "https://api.openai.com/v1/chat/completions"
+DEFAULT_OPENAI_MODEL = "gpt-4o-mini"
 
-_TASK_INSTRUCTION = (
-    "Extract job/internship opportunity claims, semantic fraud paraphrases, and manipulation cues into JSON with keys: "
-    "suggested_category, claimed_company, claimed_company_domain, role_title, work_mode, "
-    "stipend_or_salary, recruiter_name, contact_channels, requested_actions, "
-    "manipulation_signals, contradiction_notes, semantic_fee_paraphrases, task_scam_cues, "
-    "identity_harvest_cues, semantic_intent, evidence_summary. "
-    "Recognize paraphrases (e.g. seat reservation charges, onboarding contributions, pay-to-unlock tasks, "
-    "withdrawal fees, unnecessary Aadhaar/PAN/passbook demands) and mixed Hindi/English text. "
-    "Use null for unknown fields. Never invent verification sources or risk status."
-)
+_TASK_INSTRUCTION = get_shared_task_instruction()
 
 
 class OpenAIStructuredAdapter:
@@ -33,7 +29,7 @@ class OpenAIStructuredAdapter:
         self,
         api_key: str | None,
         *,
-        model: str = "gpt-4o-mini",
+        model: str = DEFAULT_OPENAI_MODEL,
         transport: httpx.AsyncBaseTransport | None = None,
     ) -> None:
         self._api_key = api_key.strip() if api_key else ""
@@ -71,12 +67,21 @@ class OpenAIStructuredAdapter:
                 provider=self.provider_name,
                 injection_signals=envelope.injection_signals,
                 error_reason="OpenAI API key is not configured.",
+                scrubbed_text=scrubbed.scrubbed_text,
+                prompt_version=AI_PROMPT_VERSION,
             )
 
         payload = {
             "model": self._model,
             "temperature": 0,
-            "response_format": {"type": "json_object"},
+            "response_format": {
+                "type": "json_schema",
+                "json_schema": {
+                    "name": "inksentry_ai_extraction",
+                    "strict": True,
+                    "schema": strict_json_schema(),
+                },
+            },
             "messages": [
                 {"role": "system", "content": envelope.system_instruction},
                 {"role": "user", "content": envelope.user_payload},
@@ -99,6 +104,8 @@ class OpenAIStructuredAdapter:
                 provider=self.provider_name,
                 injection_signals=envelope.injection_signals,
                 error_reason="OpenAI request timed out.",
+                scrubbed_text=scrubbed.scrubbed_text,
+                prompt_version=AI_PROMPT_VERSION,
             )
         except httpx.HTTPError as exc:
             return AIAnalysisResult(
@@ -106,6 +113,8 @@ class OpenAIStructuredAdapter:
                 provider=self.provider_name,
                 injection_signals=envelope.injection_signals,
                 error_reason=f"OpenAI HTTP error: {type(exc).__name__}",
+                scrubbed_text=scrubbed.scrubbed_text,
+                prompt_version=AI_PROMPT_VERSION,
             )
 
         if resp.status_code != 200:
@@ -113,9 +122,12 @@ class OpenAIStructuredAdapter:
                 used_ai=False,
                 provider=self.provider_name,
                 injection_signals=envelope.injection_signals,
-                error_reason=f"OpenAI returned HTTP {resp.status_code}.",
+                error_reason=provider_http_error_reason("OpenAI", resp),
+                scrubbed_text=scrubbed.scrubbed_text,
+                prompt_version=AI_PROMPT_VERSION,
             )
 
+        dropped_invalid_claims = 0
         try:
             raw_json = resp.json()
             content_str = raw_json["choices"][0]["message"]["content"]
@@ -128,6 +140,9 @@ class OpenAIStructuredAdapter:
             )
             if forbidden:
                 raise ValueError(f"Forbidden AI output keys: {sorted(forbidden)}")
+            raw_claims = parsed_obj.get("claims")
+            if isinstance(raw_claims, list):
+                parsed_obj["claims"], dropped_invalid_claims = validate_ai_claims(raw_claims)
             validated = AIStructuredOpportunityOutput.model_validate(parsed_obj)
         except (KeyError, IndexError, TypeError, ValueError, ValidationError) as exc:
             return AIAnalysisResult(
@@ -135,11 +150,23 @@ class OpenAIStructuredAdapter:
                 provider=self.provider_name,
                 injection_signals=envelope.injection_signals,
                 error_reason=f"AI output validation failed: {type(exc).__name__}",
+                scrubbed_text=scrubbed.scrubbed_text,
+                prompt_version=AI_PROMPT_VERSION,
             )
+
+        verified_claims, dropped_unverified_claims = verify_claims(
+            validated.claims,
+            scrubbed.scrubbed_text,
+        )
+        if verified_claims != validated.claims:
+            validated = validated.model_copy(update={"claims": verified_claims})
 
         return AIAnalysisResult(
             used_ai=True,
             provider=self.provider_name,
             output=validated,
             injection_signals=envelope.injection_signals,
+            scrubbed_text=scrubbed.scrubbed_text,
+            prompt_version=AI_PROMPT_VERSION,
+            dropped_claims=dropped_invalid_claims + dropped_unverified_claims,
         )

@@ -913,7 +913,15 @@ class OpportunityExtractionService:
             has_urgency = True
         if any(s.signal_type == "guaranteed_selection_pressure" for s in semantic_result.manipulation_signals):
             has_guaranteed = True
-        if semantic_result.has_identity_harvesting_risk and "identity_document_request" not in sensitive_requests:
+        if (
+            semantic_result.has_identity_harvesting_risk
+            or (
+                ai_result is not None
+                and ai_result.used_ai
+                and ai_result.output is not None
+                and bool(ai_result.output.identity_harvest_cues)
+            )
+        ) and "identity_document_request" not in sensitive_requests:
             sensitive_requests.append("identity_document_request")
             if "sensitive_credentials_or_id_requested" not in requested_actions:
                 requested_actions.append("sensitive_credentials_or_id_requested")

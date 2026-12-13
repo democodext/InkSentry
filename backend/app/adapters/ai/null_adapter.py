@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from app.adapters.ai.base import AIAnalysisResult
+from app.schemas.ai_contracts import AI_PROMPT_VERSION
 from app.security.prompt_defense import PromptDefenseBoundary
 
 
@@ -34,4 +35,6 @@ class NullDeterministicAIAdapter:
             output=None,
             injection_signals=signals,
             error_reason="AI provider is not configured; using deterministic extraction.",
+            scrubbed_text=f"{title or ''}\n{text}".strip(),
+            prompt_version=AI_PROMPT_VERSION,
         )
