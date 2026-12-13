@@ -16,7 +16,7 @@ from app.security.pii_scrubber import PIIScrubber
 from app.security.prompt_defense import PromptDefenseBoundary
 
 _TASK_INSTRUCTION = get_shared_task_instruction()
-DEFAULT_GEMINI_MODEL = "gemini-3.8-flash"
+DEFAULT_GEMINI_MODEL = "gemini-3.5-flash-lite"
 
 
 def build_gemini_generation_config(
@@ -33,6 +33,40 @@ def build_gemini_generation_config(
     if model.startswith("gemini-2.5"):
         generation_config["thinkingConfig"] = {"thinkingBudget": 0}
     return generation_config
+
+
+def _validation_error_reason(error: ValidationError) -> str:
+    issues = error.errors(
+        include_url=False,
+        include_context=False,
+        include_input=False,
+    )
+    summaries: list[str] = []
+    for issue in issues[:20]:
+        location = issue.get("loc", ())
+        if not isinstance(location, (tuple, list)):
+            location = (location,)
+        parts: list[str] = []
+        for component in location:
+            if isinstance(component, int):
+                parts.append(str(component))
+            elif isinstance(component, str) and component.isascii() and component.isidentifier():
+                parts.append(component)
+            else:
+                parts.append("<field>")
+        path = ".".join(parts) or "<root>"
+
+        error_type = issue.get("type")
+        if (
+            not isinstance(error_type, str)
+            or not error_type.isascii()
+            or not error_type.replace("_", "").isalnum()
+        ):
+            error_type = "validation_error"
+        summaries.append(f"{path}: {error_type}")
+    if not summaries:
+        summaries.append("<root>: validation_error")
+    return f"AI output validation failed: {'; '.join(summaries)}"
 
 
 class GeminiStructuredAdapter:
@@ -155,7 +189,16 @@ class GeminiStructuredAdapter:
             if forbidden:
                 raise ValueError(f"Forbidden AI output keys: {sorted(forbidden)}")
             validated = AIStructuredOpportunityOutput.model_validate(parsed_obj)
-        except (KeyError, IndexError, TypeError, ValueError, ValidationError) as exc:
+        except ValidationError as exc:
+            return AIAnalysisResult(
+                used_ai=False,
+                provider=self.provider_name,
+                injection_signals=envelope.injection_signals,
+                error_reason=_validation_error_reason(exc),
+                scrubbed_text=scrubbed.scrubbed_text,
+                prompt_version=AI_PROMPT_VERSION,
+            )
+        except (KeyError, IndexError, TypeError, ValueError) as exc:
             return AIAnalysisResult(
                 used_ai=False,
                 provider=self.provider_name,

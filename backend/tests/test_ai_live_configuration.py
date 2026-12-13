@@ -43,7 +43,7 @@ def test_ai_adapter_uses_existing_default_model(
 
 
 def test_gemini_default_model_uses_current_flash_model() -> None:
-    assert DEFAULT_GEMINI_MODEL == "gemini-3.8-flash"
+    assert DEFAULT_GEMINI_MODEL == "gemini-3.5-flash-lite"
 
 
 def test_gemini_thinking_budget_is_disabled_only_for_25_models() -> None:
@@ -191,7 +191,55 @@ def test_provider_failures_return_unavailable_result(
 
     assert result.used_ai is False
     assert result.output is None
-    assert expected_reason.lower() in (result.error_reason or "").lower()
+    actual_reason = (result.error_reason or "").lower()
+    if provider == "gemini" and failure == "schema_rejection":
+        assert "unexpected_provider_field: extra_forbidden" in actual_reason
+    else:
+        assert expected_reason.lower() in actual_reason
+
+
+def test_gemini_validation_error_reports_only_field_and_error_type() -> None:
+    submitted_text = "Synthetic submission text that must not appear in diagnostics."
+    invalid_value = "unsupported-money-direction"
+
+    def _handler(_request: httpx.Request) -> httpx.Response:
+        output = {
+            "claims": [
+                {
+                    "claim_type": "FEE_DEMAND",
+                    "evidence_quote": "Pay a fee today",
+                    "money_direction": invalid_value,
+                    "confidence": "high",
+                }
+            ]
+        }
+        return httpx.Response(
+            200,
+            json={
+                "candidates": [
+                    {"content": {"parts": [{"text": json.dumps(output)}]}}
+                ]
+            },
+        )
+
+    adapter = GeminiStructuredAdapter(
+        "mock-credential",
+        transport=httpx.MockTransport(_handler),
+    )
+    result = asyncio.run(
+        adapter.analyze_untrusted_text(
+            text=submitted_text,
+            title=None,
+            timeout_seconds=1.0,
+        )
+    )
+
+    assert result.used_ai is False
+    assert result.error_reason == (
+        "AI output validation failed: claims.0.money_direction: literal_error"
+    )
+    assert invalid_value not in result.error_reason
+    assert submitted_text not in result.error_reason
 
 
 def test_gemini_retries_http_400_without_response_schema() -> None:

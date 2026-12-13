@@ -9,7 +9,7 @@ from __future__ import annotations
 from enum import StrEnum
 from typing import Literal
 
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, field_validator
 
 from app.schemas.common import ContextCategory
 
@@ -43,6 +43,28 @@ class AIClaim(BaseModel):
     amount_text: str | None = Field(default=None, max_length=40)
     confidence: Literal["low", "medium", "high"]
     language: str | None = Field(default=None, max_length=12)
+
+    @field_validator("claim_type", mode="before")
+    @classmethod
+    def normalize_claim_type(cls, value: object) -> object:
+        if isinstance(value, str):
+            return value.strip().upper()
+        return value
+
+    @field_validator("money_direction", mode="before")
+    @classmethod
+    def normalize_money_direction(cls, value: object) -> object:
+        if isinstance(value, str):
+            normalized = value.strip().lower()
+            return None if normalized in {"none", "n/a", ""} else normalized
+        return value
+
+    @field_validator("confidence", mode="before")
+    @classmethod
+    def normalize_confidence(cls, value: object) -> object:
+        if isinstance(value, str):
+            return value.strip().lower()
+        return value
 
 
 class AIStructuredOpportunityOutput(BaseModel):

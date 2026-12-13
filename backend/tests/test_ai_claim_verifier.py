@@ -6,6 +6,7 @@ import asyncio
 import json
 
 import httpx
+import pytest
 
 from app.adapters.ai.gemini_adapter import GeminiStructuredAdapter
 from app.adapters.ai.openai_adapter import OpenAIStructuredAdapter
@@ -80,6 +81,37 @@ def test_quote_verifier_drops_money_claim_whose_amount_is_not_in_scrubbed_text()
 
     assert verified == []
     assert dropped == 1
+
+
+@pytest.mark.parametrize("direction", ["none", "n/a", ""])
+def test_ai_claim_coerces_empty_money_direction_to_null(direction: str) -> None:
+    claim = AIClaim.model_validate(
+        {
+            "claim_type": "fee_demand",
+            "evidence_quote": "Pay a fee today",
+            "money_direction": direction,
+            "confidence": "HIGH",
+        }
+    )
+
+    assert claim.claim_type == AIClaimType.FEE_DEMAND
+    assert claim.money_direction is None
+    assert claim.confidence == "high"
+
+
+def test_ai_claim_lowercases_enum_like_values_before_validation() -> None:
+    claim = AIClaim.model_validate(
+        {
+            "claim_type": " fee_demand ",
+            "evidence_quote": "Pay a fee today",
+            "money_direction": " FROM_APPLICANT ",
+            "confidence": " HIGH ",
+        }
+    )
+
+    assert claim.claim_type == AIClaimType.FEE_DEMAND
+    assert claim.money_direction == "from_applicant"
+    assert claim.confidence == "high"
 
 
 def test_shared_prompt_contains_claim_types_hindi_and_all_eight_examples() -> None:
