@@ -28,10 +28,16 @@ from pypdf.errors import PdfReadError
 
 from app.adapters.ocr.base import OCRProviderPort, OCRResult
 from app.adapters.ocr.null_adapter import NullUnavailableOCRAdapter
+from app.adapters.research.null_adapter import LIVE_RESEARCH_NOT_CONFIGURED
 from app.core.exceptions import DocumentValidationError, PayloadTooLargeError
 from app.orchestrators.opportunity_pipeline import OpportunityAnalysisOrchestrator
 from app.risk.policy import compute_coverage_ratio, merge_check_coverage
-from app.schemas.common import CheckCoverageStatus, ContextCategory, IngestionSource, InputType, RiskStatus
+from app.schemas.common import CheckCoverageStatus, ContextCategory, IngestionSource, InputType, RiskStatus, VerificationStatus
+from app.schemas.document_research import (
+    DocumentVerificationDTO,
+    ResearchSummaryDTO,
+    StructuredDocumentClaimsDTO,
+)
 from app.schemas.ingestion import (
     ConsentMetadata,
     ContentEnvelope,
@@ -44,6 +50,9 @@ from app.schemas.responses import (
     DocumentPageCoverageDTO,
     RiskReportResponse,
 )
+from app.services.document_claim_extractor import DocumentClaimExtractor
+from app.services.document_correlation import DocumentCorrelationEngine
+from app.services.research_orchestrator import DocumentResearchOrchestrator, ResearchExecutionPackage
 
 try:
     import cv2  # type: ignore[import-untyped]
@@ -422,17 +431,23 @@ class DocumentExtractionService:
                 return []
             detector = cv2.QRCodeDetector()
             results: list[str] = []
-            ok, decoded_list, _, _ = detector.detectAndDecodeMulti(mat)
-            if ok and decoded_list:
-                for item in decoded_list:
-                    val = str(item or "").strip()
-                    if val and val not in results:
-                        results.append(val[:1024])
-            if not results:
-                single, _, _ = detector.detectAndDecode(mat)
+
+            def _scan_matrix(image_mat: object) -> None:
+                ok, decoded_list, _, _ = detector.detectAndDecodeMulti(image_mat)
+                if ok and decoded_list:
+                    for item in decoded_list:
+                        val = str(item or "").strip()
+                        if val and val not in results:
+                            results.append(val[:1024])
+                single, _, _ = detector.detectAndDecode(image_mat)
                 val = str(single or "").strip()
-                if val:
+                if val and val not in results:
                     results.append(val[:1024])
+
+            _scan_matrix(mat)
+            if not results:
+                bordered = cv2.copyMakeBorder(mat, 24, 24, 24, 24, cv2.BORDER_CONSTANT, value=(255, 255, 255))
+                _scan_matrix(bordered)
             return results[:20]
         except Exception:
             return []
@@ -846,8 +861,11 @@ async def analyze_uploaded_document(
     content_type: str | None = None,
     extractor: DocumentExtractionService,
     opportunity_orchestrator: OpportunityAnalysisOrchestrator,
+    claim_extractor: DocumentClaimExtractor | None = None,
+    research_orchestrator: DocumentResearchOrchestrator | None = None,
+    correlation_engine: DocumentCorrelationEngine | None = None,
 ) -> RiskReportResponse:
-    """Extract document in memory and route through OpportunityAnalysisOrchestrator."""
+    """Extract document in memory, run bounded deep research, correlate evidence, and apply RiskPolicyEngine."""
     doc_payload = await anyio.to_thread.run_sync(
         lambda: extractor.extract_from_bytes(
             filename=filename,
@@ -907,9 +925,26 @@ async def analyze_uploaded_document(
         performed = ["document_validation", "document_text_extraction"]
         if doc_payload.ocr_performed:
             performed.append("document_ocr")
-        not_performed = ["opportunity_analysis", "url_threat_intelligence"]
+        not_performed = ["opportunity_analysis", "url_threat_intelligence", "live_web_research"]
         if doc_payload.ocr_coverage in {"unavailable", "failed"}:
             not_performed.insert(0, f"document_ocr ({doc_payload.ocr_coverage})")
+        empty_doc_ver = DocumentVerificationDTO(
+            verification_status="UNABLE TO VERIFY",
+            company_verification=VerificationStatus.UNABLE_TO_VERIFY,
+            issuer_verification=VerificationStatus.UNABLE_TO_VERIFY,
+            certificate_verification=VerificationStatus.UNABLE_TO_VERIFY,
+            extracted_claims=StructuredDocumentClaimsDTO(),
+            research_summary=ResearchSummaryDTO(
+                provider="none",
+                live_research_enabled=False,
+                live_research_status="not_configured",
+                status_reason="Document contained no readable text or URLs to research.",
+            ),
+            unavailable_checks=["Document text / OCR extraction"],
+            research_coverage=empty_cov,
+            limitations=doc_payload.warnings
+            or ["No readable text or links could be extracted from the uploaded document."],
+        )
         return RiskReportResponse(
             scan_id=uuid4(),
             input_type=InputType.TEXT,
@@ -920,6 +955,7 @@ async def analyze_uploaded_document(
                 "could not be extracted reliably (no readable text or URLs found)."
             ),
             document_analysis=doc_dto,
+            document_verification=empty_doc_ver,
             checks_performed=performed,
             checks_not_performed=not_performed,
             check_coverage=empty_cov,
@@ -949,40 +985,74 @@ async def analyze_uploaded_document(
         extracted_links=[ExtractedLinkHint(url=u) for u in doc_payload.extracted_urls],
     )
 
-    report = await opportunity_orchestrator.analyze_envelope(envelope)
-    combined_limitations = list(dict.fromkeys(list(report.confidence_limitations) + doc_payload.warnings))
-    doc_cov = merge_check_coverage(
-        [
-            CheckCoverageDTO(
-                check_name="document_validation",
-                category="document_extraction",
-                status=CheckCoverageStatus.COMPLETED,
-                applicable=True,
+    claims_svc = claim_extractor or DocumentClaimExtractor()
+    structured_claims = claims_svc.extract_claims(doc_payload)
+
+    base_report = await opportunity_orchestrator.analyze_envelope(envelope)
+    pre_cov = [
+        CheckCoverageDTO(
+            check_name="document_validation",
+            category="document_extraction",
+            status=CheckCoverageStatus.COMPLETED,
+            applicable=True,
+        ),
+        CheckCoverageDTO(
+            check_name="document_text_extraction",
+            category="document_extraction",
+            status=(
+                CheckCoverageStatus.COMPLETED
+                if doc_payload.extraction_coverage == "full"
+                else CheckCoverageStatus.PARTIAL
             ),
-            CheckCoverageDTO(
-                check_name="document_text_extraction",
-                category="document_extraction",
-                status=(
-                    CheckCoverageStatus.COMPLETED
-                    if doc_payload.extraction_coverage == "full"
-                    else CheckCoverageStatus.PARTIAL
-                ),
-                applicable=True,
-                detail=f"Extracted {len(doc_payload.extracted_text)} chars and {len(doc_payload.extracted_urls)} URL(s).",
+            applicable=True,
+            detail=f"Extracted {len(doc_payload.extracted_text)} chars and {len(doc_payload.extracted_urls)} URL(s).",
+        ),
+        ocr_cov_entry,
+    ]
+
+    if research_orchestrator is not None:
+        research_pkg = await research_orchestrator.run_research(structured_claims)
+    else:
+        research_pkg = ResearchExecutionPackage(
+            research_summary=ResearchSummaryDTO(
+                provider="none",
+                live_research_enabled=False,
+                live_research_status="not_configured",
+                status_reason=LIVE_RESEARCH_NOT_CONFIGURED,
             ),
-            ocr_cov_entry,
-        ]
-        + list(report.check_coverage)
+            coverage_entries=[
+                CheckCoverageDTO(
+                    check_name="live_web_research",
+                    category="live_research",
+                    status=CheckCoverageStatus.SKIPPED,
+                    applicable=bool(
+                        structured_claims.organization.claimed_company_name
+                        or structured_claims.document.certificate_or_reference_id
+                    ),
+                    detail=LIVE_RESEARCH_NOT_CONFIGURED,
+                )
+            ],
+            limitations=[
+                f"{LIVE_RESEARCH_NOT_CONFIGURED}: Live web search provider is not configured."
+            ],
+        )
+
+    corr_engine = correlation_engine or DocumentCorrelationEngine()
+    _, final_report = corr_engine.correlate_and_evaluate(
+        claims=structured_claims,
+        research_pkg=research_pkg,
+        base_report=base_report,
+        pre_coverage=pre_cov,
+        extra_warnings=doc_payload.warnings,
     )
-    extra_not_performed = list(report.checks_not_performed)
+
+    extra_not_performed = list(final_report.checks_not_performed)
     if doc_payload.ocr_coverage in {"unavailable", "failed"}:
         extra_not_performed.append(f"document_ocr ({doc_payload.ocr_coverage})")
-    return report.model_copy(
+
+    return final_report.model_copy(
         update={
             "document_analysis": doc_dto,
             "checks_not_performed": list(dict.fromkeys(extra_not_performed)),
-            "check_coverage": doc_cov,
-            "coverage_ratio": compute_coverage_ratio(doc_cov),
-            "confidence_limitations": combined_limitations,
         }
     )

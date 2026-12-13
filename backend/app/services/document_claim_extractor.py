@@ -4,8 +4,11 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 import re
-from typing import Literal
+from typing import TYPE_CHECKING, Literal
 from urllib.parse import urlsplit
+
+if TYPE_CHECKING:
+    from app.services.document_analysis import ExtractedDocumentPayload
 
 from app.schemas.document_research import (
     ClaimProvenanceDTO,
@@ -16,7 +19,6 @@ from app.schemas.document_research import (
 )
 from app.security.pii_scrubber import PIIScrubber
 from app.security.prompt_defense import PromptDefenseBoundary
-from app.services.document_analysis import ExtractedDocumentPayload
 
 _PAGE_SPLIT_RE = re.compile(r"(?:^|\n)\[Page (\d+)\]\n")
 _EMAIL_RE = re.compile(r"\b([A-Za-z0-9._%+-]+@([A-Za-z0-9.-]+\.[A-Za-z]{2,}))\b")
