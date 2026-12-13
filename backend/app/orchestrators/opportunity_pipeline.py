@@ -14,7 +14,9 @@ Connects:
 from __future__ import annotations
 
 import asyncio
+from dataclasses import dataclass
 from datetime import datetime, timezone
+from time import perf_counter
 from uuid import uuid4
 
 from app.adapters.ai.base import AIAnalysisResult, AIExtractionPort
@@ -45,6 +47,14 @@ _MAX_APPLICATION_URLS_TO_SCAN = 5
 logger = get_logger("inksentry.ai")
 
 
+@dataclass
+class _AIExecution:
+    task: asyncio.Task[tuple[AIAnalysisResult, float]] | None = None
+    result: AIAnalysisResult | None = None
+    latency_ms: float = 0.0
+    coverage_recorded: bool = False
+
+
 class OpportunityAnalysisOrchestrator:
     """Shared orchestrator for pages, messages, emails, and job/internship opportunities."""
 
@@ -61,6 +71,7 @@ class OpportunityAnalysisOrchestrator:
         ai_adapter: AIExtractionPort,
         metadata_repo: ScanMetadataRepositoryPort | None = None,
         ai_timeout_seconds: float = 6.0,
+        ai_budget_seconds: float = 4.0,
         ai_semantic_v2: bool = False,
     ) -> None:
         self._classifier = classifier
@@ -73,48 +84,108 @@ class OpportunityAnalysisOrchestrator:
         self._ai_adapter = ai_adapter
         self._metadata_repo = metadata_repo
         self._ai_timeout_seconds = ai_timeout_seconds
+        self._ai_budget_seconds = ai_budget_seconds
         self._ai_semantic_v2 = ai_semantic_v2
 
     @timed_pipeline("opportunity")
     async def analyze_envelope(self, envelope: ContentEnvelope) -> RiskReportResponse:
-        """Execute Stage 3 full pipeline: INGEST -> EXTRACT -> CLASSIFY -> VERIFY -> AGGREGATE -> REPORT."""
-        now = datetime.now(timezone.utc)
-        scan_id = uuid4()
-
-        checks_performed: list[str] = ["context_classification", "opportunity_extraction"]
-        checks_not_performed: list[str] = []
-        check_coverage: list[CheckCoverageDTO] = []
-        limitations: list[str] = []
-
-        # 1. Optional AI-assisted structured analysis (scrubbed & prompt-isolated)
-        ai_result: AIAnalysisResult | None = None
+        execution = _AIExecution()
         text_for_ai = (envelope.text_content or "").strip()
-        if text_for_ai and self._ai_adapter.is_configured:
-            ai_result = await timed_await(
-                "ai_call",
+        if envelope.ai_consent and self._ai_adapter.is_configured and text_for_ai:
+            execution.task = asyncio.create_task(
+                timed_await(
+                    "ai_call",
+                    self._run_ai_with_budget(envelope, text_for_ai),
+                )
+            )
+            await asyncio.sleep(0)
+        try:
+            return await self._analyze_envelope(envelope, execution)
+        finally:
+            await self._finish_ai_execution(execution)
+            self._log_ai_metrics(execution)
+
+    async def _run_ai_with_budget(
+        self,
+        envelope: ContentEnvelope,
+        text_for_ai: str,
+    ) -> tuple[AIAnalysisResult, float]:
+        started = perf_counter()
+        try:
+            result = await asyncio.wait_for(
                 self._ai_adapter.analyze_untrusted_text(
                     text=text_for_ai,
                     title=envelope.title,
                     timeout_seconds=self._ai_timeout_seconds,
                 ),
+                timeout=self._ai_budget_seconds,
             )
-            if ai_result.used_ai:
-                checks_performed.append(f"ai_structured_extraction ({ai_result.provider})")
+        except asyncio.TimeoutError:
+            result = AIAnalysisResult(
+                used_ai=False,
+                provider=self._ai_adapter.provider_name,
+                error_reason=f"AI provider timed out after {self._ai_budget_seconds:.1f} seconds.",
+            )
+        except asyncio.CancelledError:
+            raise
+        except Exception as exc:
+            result = AIAnalysisResult(
+                used_ai=False,
+                provider=self._ai_adapter.provider_name,
+                error_reason=f"AI provider failed ({type(exc).__name__}).",
+            )
+        return result, round((perf_counter() - started) * 1000, 1)
+
+    async def _resolve_ai_execution(
+        self,
+        execution: _AIExecution,
+        checks_performed: list[str],
+        checks_not_performed: list[str],
+        check_coverage: list[CheckCoverageDTO],
+        limitations: list[str],
+    ) -> AIAnalysisResult | None:
+        if execution.task is None:
+            return execution.result
+        try:
+            execution.result, execution.latency_ms = await execution.task
+        except asyncio.CancelledError:
+            raise
+        except Exception as exc:
+            execution.result = AIAnalysisResult(
+                used_ai=False,
+                provider=self._ai_adapter.provider_name,
+                error_reason=f"AI provider failed ({type(exc).__name__}).",
+            )
+            logger.warning(
+                "AI structured extraction task failed (%s)",
+                self._ai_adapter.provider_name,
+                extra={"event": "ai_provider_unavailable"},
+            )
+
+        if not execution.coverage_recorded:
+            result = execution.result
+            if result is not None and result.used_ai:
+                checks_performed.append(f"ai_structured_extraction ({result.provider})")
                 check_coverage.append(
                     CheckCoverageDTO(
                         check_name="ai_structured_extraction",
                         category="ai_extraction",
                         status=CheckCoverageStatus.COMPLETED,
                         applicable=True,
-                        detail=f"Structured claims extracted via {ai_result.provider}.",
+                        detail=f"Structured claims extracted via {result.provider}.",
                     )
                 )
             else:
-                checks_not_performed.append(f"ai_structured_extraction ({ai_result.provider} unavailable)")
-                error_reason = ai_result.error_reason or f"{ai_result.provider} unavailable."
+                provider = result.provider if result is not None else self._ai_adapter.provider_name
+                checks_not_performed.append(f"ai_structured_extraction ({provider} unavailable)")
+                error_reason = (
+                    result.error_reason
+                    if result is not None and result.error_reason
+                    else f"{provider} unavailable."
+                )
                 logger.warning(
                     "AI structured extraction unavailable (%s): %s",
-                    ai_result.provider,
+                    provider,
                     error_reason,
                     extra={"event": "ai_provider_unavailable"},
                 )
@@ -127,32 +198,123 @@ class OpportunityAnalysisOrchestrator:
                         detail=error_reason,
                     )
                 )
-                if ai_result.error_reason:
+                if result is not None and result.error_reason:
                     limitations.append(error_reason)
-        else:
-            # Still inspect for prompt-injection phrasing deterministically via null adapter
-            ai_result = await timed_await(
-                "ai_call",
-                self._ai_adapter.analyze_untrusted_text(
-                    text=text_for_ai,
-                    title=envelope.title,
-                    timeout_seconds=self._ai_timeout_seconds,
-                ),
+            execution.coverage_recorded = True
+        return execution.result
+
+    async def _finish_ai_execution(self, execution: _AIExecution) -> None:
+        task = execution.task
+        if task is None:
+            return
+        if not task.done():
+            task.cancel()
+        try:
+            result, latency_ms = await task
+            if execution.result is None:
+                execution.result = result
+                execution.latency_ms = latency_ms
+        except asyncio.CancelledError:
+            pass
+        except Exception as exc:
+            execution.result = AIAnalysisResult(
+                used_ai=False,
+                provider=self._ai_adapter.provider_name,
+                error_reason=f"AI provider failed ({type(exc).__name__}).",
             )
-            checks_not_performed.append("ai_structured_extraction (unconfigured; deterministic mode active)")
+
+    def _log_ai_metrics(self, execution: _AIExecution) -> None:
+        result = execution.result
+        verified_claims = (
+            len(result.output.claims)
+            if result is not None and result.output is not None
+            else 0
+        )
+        dropped_claims = result.dropped_claims if result is not None else 0
+        logger.info(
+            "ai_scan_metrics",
+            extra={
+                "event": "ai_scan_metrics",
+                "ai_used": bool(result and result.used_ai),
+                "claims_returned": verified_claims + dropped_claims,
+                "claims_verified": verified_claims,
+                "claims_dropped": dropped_claims,
+                "latency_ms": execution.latency_ms,
+                "prompt_version": result.prompt_version if result is not None else "",
+            },
+        )
+
+    async def _analyze_envelope(
+        self,
+        envelope: ContentEnvelope,
+        ai_execution: _AIExecution,
+    ) -> RiskReportResponse:
+        """Execute Stage 3 full pipeline: INGEST -> EXTRACT -> CLASSIFY -> VERIFY -> AGGREGATE -> REPORT."""
+        now = datetime.now(timezone.utc)
+        scan_id = uuid4()
+
+        checks_performed: list[str] = ["context_classification", "opportunity_extraction"]
+        checks_not_performed: list[str] = []
+        check_coverage: list[CheckCoverageDTO] = []
+        limitations: list[str] = []
+
+        # Preserve local-only prompt-defense behavior when no provider is configured.
+        ai_result: AIAnalysisResult | None = None
+        text_for_ai = (envelope.text_content or "").strip()
+        if text_for_ai and not self._ai_adapter.is_configured:
+            local_started = perf_counter()
+            try:
+                ai_result = await timed_await(
+                    "ai_call",
+                    self._ai_adapter.analyze_untrusted_text(
+                        text=text_for_ai,
+                        title=envelope.title,
+                        timeout_seconds=self._ai_timeout_seconds,
+                    ),
+                )
+            except asyncio.CancelledError:
+                raise
+            except Exception as exc:
+                ai_result = AIAnalysisResult(
+                    used_ai=False,
+                    provider=self._ai_adapter.provider_name,
+                    error_reason=f"AI provider failed ({type(exc).__name__}).",
+                )
+            ai_execution.result = ai_result
+            ai_execution.latency_ms = round((perf_counter() - local_started) * 1000, 1)
+
+        if ai_execution.task is None:
+            if not envelope.ai_consent:
+                skip_detail = "AI analysis not enabled by user."
+            elif not text_for_ai:
+                skip_detail = "No text available for AI analysis."
+            else:
+                skip_detail = "AI provider unconfigured; deterministic mode active."
+            checks_not_performed.append(f"ai_structured_extraction ({skip_detail})")
             check_coverage.append(
                 CheckCoverageDTO(
                     check_name="ai_structured_extraction",
                     category="ai_extraction",
                     status=CheckCoverageStatus.SKIPPED,
                     applicable=False,
-                    detail="AI provider unconfigured; deterministic mode active.",
+                    detail=skip_detail,
                 )
             )
+            ai_execution.coverage_recorded = True
 
         # 2. Context Classification
         with timed_stage("context_classification"):
             classification = self._classifier.classify(envelope, ai_result=ai_result)
+        if ai_execution.task is not None and classification.category == ContextCategory.UNKNOWN:
+            ai_result = await self._resolve_ai_execution(
+                ai_execution,
+                checks_performed,
+                checks_not_performed,
+                check_coverage,
+                limitations,
+            )
+            with timed_stage("context_classification"):
+                classification = self._classifier.classify(envelope, ai_result=ai_result)
         check_coverage.append(
             CheckCoverageDTO(
                 check_name="context_classification",
@@ -403,6 +565,23 @@ class OpportunityAnalysisOrchestrator:
             )
 
         # 6. Opportunity Scam Signal Detection
+        if ai_execution.task is not None and ai_result is None:
+            ai_result = await self._resolve_ai_execution(
+                ai_execution,
+                checks_performed,
+                checks_not_performed,
+                check_coverage,
+                limitations,
+            )
+            if ai_result is not None:
+                classification = self._classifier.classify(envelope, ai_result=ai_result)
+        if ai_execution.task is not None and ai_result is not None and ai_result.used_ai:
+            with timed_stage("ai_extraction_merge"):
+                extraction = self._extractor.extract(
+                    envelope,
+                    ai_result=ai_result,
+                    classification=classification,
+                )
         with timed_stage("opportunity_signal_rules"):
             opp_findings = self._signal_engine.evaluate(
                 classification=classification,

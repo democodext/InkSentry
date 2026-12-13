@@ -96,6 +96,7 @@ export interface ContentEnvelope {
   input_type: InputType;
   provenance: SourceProvenance;
   consent: ConsentMetadata;
+  ai_consent?: boolean;
   primary_url?: string | null;
   title?: string | null;
   text_content?: string | null;
@@ -366,6 +367,7 @@ export interface EmailAnalyzeRequest {
   body_text: string;
   raw_headers?: string | null;
   consent_granted: boolean;
+  ai_consent?: boolean;
 }
 
 export interface GmailStatusResponse {

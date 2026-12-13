@@ -65,6 +65,7 @@ class ContentEnvelope(StrictIngestionSchema):
     input_type: InputType
     provenance: SourceProvenance
     consent: ConsentMetadata
+    ai_consent: bool = False
     primary_url: str | None = Field(default=None, max_length=2048)
     title: str | None = Field(default=None, max_length=500)
     text_content: str | None = Field(default=None, max_length=50_000)
@@ -140,6 +141,7 @@ class EmailAnalyzeRequest(StrictIngestionSchema):
     raw_headers: str | None = Field(default=None, max_length=32_768)
     attachments: list[EmailAttachmentInput] = Field(default_factory=list, max_length=20)
     consent_granted: bool = True
+    ai_consent: bool = False
 
     @field_validator("consent_granted")
     @classmethod
@@ -158,6 +160,7 @@ class EmailAnalyzeRequest(StrictIngestionSchema):
                 consent_granted=self.consent_granted,
                 consent_scope="on_demand_scan",
             ),
+            ai_consent=self.ai_consent,
             title=self.subject,
             text_content=self.body_text,
             raw_headers=self.raw_headers,
@@ -171,6 +174,7 @@ class GmailAnalyzeRequest(StrictIngestionSchema):
 
     message_id: str = Field(min_length=1, max_length=128, pattern=r"^[A-Za-z0-9_-]+$")
     consent_granted: bool = True
+    ai_consent: bool = False
 
     @field_validator("consent_granted")
     @classmethod

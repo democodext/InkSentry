@@ -56,6 +56,7 @@ export async function loadSettings(): Promise<ExtensionSettings> {
       apiToken: typeof obj.apiToken === "string" ? obj.apiToken : "",
       requestTimeoutMs,
       themeMode,
+      aiConsent: obj.aiConsent === true,
     };
   } catch {
     return { ...DEFAULT_EXTENSION_SETTINGS };

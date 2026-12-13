@@ -71,6 +71,23 @@ class PrivacyJsonFormatter(logging.Formatter):
             }
             if safe_durations:
                 payload["stage_durations_ms"] = safe_durations
+        if event == "ai_scan_metrics":
+            ai_used = getattr(record, "ai_used", None)
+            if isinstance(ai_used, bool):
+                payload["ai_used"] = ai_used
+            for field in ("claims_returned", "claims_verified", "claims_dropped"):
+                value = getattr(record, field, None)
+                if type(value) is int and value >= 0:
+                    payload[field] = value
+            latency_ms = getattr(record, "latency_ms", None)
+            if isinstance(latency_ms, (int, float)) and math.isfinite(latency_ms) and latency_ms >= 0:
+                payload["latency_ms"] = round(latency_ms, 1)
+            prompt_version = getattr(record, "prompt_version", None)
+            if (
+                isinstance(prompt_version, str)
+                and re.fullmatch(r"[A-Za-z0-9._-]{0,64}", prompt_version)
+            ):
+                payload["prompt_version"] = prompt_version
         return json.dumps(payload, ensure_ascii=True)
 
 

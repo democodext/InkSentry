@@ -103,6 +103,22 @@ def test_ai_timeout_environment_override_keeps_existing_default(
     assert Settings(_env_file=None).ai_timeout_seconds == 20.0
 
 
+def test_ai_budget_setting_reads_environment_and_defaults_to_four_seconds(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.delenv("INKSENTRY_AI_BUDGET_SECONDS", raising=False)
+    assert Settings(_env_file=None).ai_budget_seconds == 4.0
+
+    monkeypatch.setenv("INKSENTRY_AI_BUDGET_SECONDS", "3.5")
+    assert Settings(_env_file=None).ai_budget_seconds == 3.5
+
+
+@pytest.mark.parametrize("budget", [0, 10.01])
+def test_ai_budget_setting_rejects_out_of_range_values(budget: float) -> None:
+    with pytest.raises(ValueError):
+        Settings(_env_file=None, ai_budget_seconds=budget)
+
+
 @pytest.mark.parametrize(
     ("prefix", "expected_flags"),
     [

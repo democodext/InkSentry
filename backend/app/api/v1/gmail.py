@@ -189,6 +189,7 @@ async def analyze_gmail_message(
             consent_granted=True,
             consent_scope="gmail_readonly_single",
         ),
+        ai_consent=payload.ai_consent,
         title=fetched.subject,
         text_content=fetched.body_text,
         raw_headers=fetched.raw_headers,

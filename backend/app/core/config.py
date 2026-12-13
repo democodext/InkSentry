@@ -117,6 +117,7 @@ class Settings(BaseSettings):
     rdap_timeout_seconds: float = Field(default=4.0, gt=0.1, le=15.0)
     threat_intel_timeout_seconds: float = Field(default=4.0, gt=0.1, le=15.0)
     ai_timeout_seconds: float = Field(default=6.0, gt=0.2, le=30.0)
+    ai_budget_seconds: float = Field(default=4.0, gt=0, le=10)
 
     # SSRF guard controls matching docs/SECURITY_AND_PRIVACY.md
     ssrf_max_redirects: int = Field(default=5, ge=0, le=10)

@@ -7,6 +7,7 @@ export interface ExtensionSettings {
   apiToken: string;
   requestTimeoutMs: number;
   themeMode: ThemeMode;
+  aiConsent: boolean;
 }
 
 export const DEFAULT_EXTENSION_SETTINGS: ExtensionSettings = {
@@ -14,6 +15,7 @@ export const DEFAULT_EXTENSION_SETTINGS: ExtensionSettings = {
   apiToken: "",
   requestTimeoutMs: 15_000,
   themeMode: "system",
+  aiConsent: false,
 };
 
 export interface ExtractedPagePayload {

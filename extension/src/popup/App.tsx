@@ -167,8 +167,8 @@ export function App({
   const apiClientRef = useRef(apiClient);
   apiClientRef.current = apiClient;
   const scanService = useMemo(
-    () => scanServiceOverride ?? new ScanService(apiClient),
-    [apiClient, scanServiceOverride],
+    () => scanServiceOverride ?? new ScanService(apiClient, undefined, settings.aiConsent),
+    [apiClient, scanServiceOverride, settings.aiConsent],
   );
   const scanServiceRef = useRef(scanService);
   scanServiceRef.current = scanService;
@@ -399,7 +399,11 @@ export function App({
       }
 
       if (!cancelled) {
-        const bootService = new ScanService(apiClientOverride ?? new InkSentryApiClient(loadedSettings));
+        const bootService = new ScanService(
+          apiClientOverride ?? new InkSentryApiClient(loadedSettings),
+          undefined,
+          loadedSettings.aiConsent,
+        );
         await processPendingContext(bootService);
       }
     }
@@ -741,7 +745,7 @@ export function App({
       "Checking selected Gmail message...",
       async (isCurrent) => {
         setScanStage("verification");
-        const report = await apiClient.analyzeGmailMessage(messageId);
+        const report = await apiClient.analyzeGmailMessage(messageId, settings.aiConsent);
         if (!isCurrent()) return;
         commitOutcomeForActiveTab({ kind: "link_scan", report }, snapTabId, snapTabUrl);
         await appendScanHistory({
@@ -786,6 +790,7 @@ export function App({
           body_text: emailBody.trim(),
           raw_headers: emailHeaders.trim() || null,
           consent_granted: true,
+          ai_consent: settings.aiConsent,
         });
         if (!isCurrent()) return;
         commitOutcomeForActiveTab({ kind: "link_scan", report }, snapTabId, snapTabUrl);
@@ -810,7 +815,7 @@ export function App({
       `Inspecting ${file.name}...`,
       async (isCurrent) => {
         setScanStage("verification");
-        const report = await apiClient.analyzeDocument(file);
+        const report = await apiClient.analyzeDocument(file, settings.aiConsent);
         if (!isCurrent()) return;
         commitOutcomeForActiveTab({ kind: "link_scan", report }, snapTabId, snapTabUrl);
         await appendScanHistory({
@@ -847,6 +852,16 @@ export function App({
     await saveSettings(updated);
   }
 
+  async function handleAiConsentChange(aiConsent: boolean) {
+    const updated: ExtensionSettings = { ...settings, aiConsent };
+    setSettings(updated);
+    try {
+      await saveSettings(updated);
+    } catch {
+      setErrorBanner("Unable to save the AI analysis preference.");
+    }
+  }
+
   async function handleClosePanel() {
     setPanelNotice(null);
     const res = await closeInkSentrySidePanel(panelWindowIdRef.current ?? activeTabInfo.windowId);
@@ -880,6 +895,29 @@ export function App({
             <span>{panelNotice}</span>
           </div>
         )}
+
+        <label
+          style={{
+            display: "flex",
+            alignItems: "flex-start",
+            gap: 8,
+            padding: "8px 10px",
+            borderRadius: 8,
+            background: "var(--surface-secondary)",
+            color: "var(--text-secondary)",
+            fontSize: 11,
+            lineHeight: 1.4,
+          }}
+        >
+          <input
+            type="checkbox"
+            checked={settings.aiConsent}
+            onChange={(event) => void handleAiConsentChange(event.currentTarget.checked)}
+            aria-label="Allow AI analysis (sends scrubbed text to the AI provider)"
+            style={{ margin: "1px 0 0", flexShrink: 0 }}
+          />
+          <span>Allow AI analysis (sends scrubbed text to the AI provider)</span>
+        </label>
 
         {isScanning && (
           <>

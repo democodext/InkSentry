@@ -17,6 +17,7 @@ from app.adapters.ai.mock_adapter import MockAIAdapter
 from app.adapters.ai.null_adapter import NullDeterministicAIAdapter
 from app.adapters.threat_intel.mock_adapter import MockThreatIntelAdapter
 from app.classification.context_classifier import ContextClassifier
+from app.core.logging import PrivacyJsonFormatter
 from app.extraction.financial_extractor import FinancialClaimExtractor
 from app.extraction.opportunity_extractor import OpportunityExtractionService
 from app.opportunity_intel.company_verification import CompanyVerificationService
@@ -41,7 +42,13 @@ from app.schemas.common import (
     Severity,
     SourceType,
 )
-from app.schemas.ingestion import ConsentMetadata, ContentEnvelope, ExtractedLinkHint, SourceProvenance
+from app.schemas.ingestion import (
+    ConsentMetadata,
+    ContentEnvelope,
+    EmailAnalyzeRequest,
+    ExtractedLinkHint,
+    SourceProvenance,
+)
 from app.security.ssrf_guard import SafeHttpClient, make_dns_resolver
 from app.services.document_analysis import DocumentExtractionService, analyze_uploaded_document
 from app.services.domain_dns import DnsRecordsSnapshot, DomainDnsService
@@ -53,7 +60,12 @@ from app.storage.database import init_sqlite_schema
 from app.storage.repositories import SqliteThreatCacheRepository
 
 
-def _build_orchestrators(tmp_path: Path, ai_adapter=None, ai_semantic_v2: bool = False):
+def _build_orchestrators(
+    tmp_path: Path,
+    ai_adapter=None,
+    ai_semantic_v2: bool = False,
+    ai_budget_seconds: float = 4.0,
+):
     db_path = str(tmp_path / "phase7_test.db")
     init_sqlite_schema(db_path)
 
@@ -99,6 +111,7 @@ def _build_orchestrators(tmp_path: Path, ai_adapter=None, ai_semantic_v2: bool =
         url_pipeline=url_pipe,
         risk_policy=RiskPolicyEngine(),
         ai_adapter=ai_adapter if ai_adapter is not None else NullDeterministicAIAdapter(),
+        ai_budget_seconds=ai_budget_seconds,
         ai_semantic_v2=ai_semantic_v2,
     )
     email_orch = EmailAnalysisOrchestrator(
@@ -278,6 +291,7 @@ def test_flag_false_ai_claims_do_not_change_findings(tmp_path: Path) -> None:
                 input_type=InputType.TEXT,
                 provenance=SourceProvenance(source=IngestionSource.MANUAL_PASTE),
                 consent=ConsentMetadata(consent_granted=True),
+                ai_consent=True,
                 text_content="Selected for internship. Pay a ₹1,500 registration fee.",
             )
         )
@@ -319,6 +333,7 @@ def test_h_scm_07_ai_claims_are_capped_and_need_verification(tmp_path: Path) -> 
                 input_type=InputType.TEXT,
                 provenance=SourceProvenance(source=IngestionSource.MANUAL_PASTE),
                 consent=ConsentMetadata(consent_granted=True),
+                ai_consent=True,
                 text_content="Pay a mandatory Rs 1,500 seat reservation charge via the link to finalize your role.",
             )
         )
@@ -376,6 +391,7 @@ def test_provider_failure_logs_safe_reason_and_preserves_deterministic_scan(
         input_type=InputType.TEXT,
         provenance=SourceProvenance(source=IngestionSource.MANUAL_PASTE),
         consent=ConsentMetadata(consent_granted=True),
+        ai_consent=True,
         text_content=text,
     )
 
@@ -463,6 +479,7 @@ def test_ai_only_contradiction_is_weak_but_deterministic_contradiction_is_not(tm
                 input_type=InputType.TEXT,
                 provenance=SourceProvenance(source=IngestionSource.MANUAL_PASTE),
                 consent=ConsentMetadata(consent_granted=True),
+                ai_consent=True,
                 text_content="The role description and schedule details use incompatible start dates.",
             )
         )
@@ -512,6 +529,7 @@ def test_ai_only_task_and_identity_cues_are_capped_at_needs_verification(tmp_pat
             input_type=InputType.TEXT,
             provenance=SourceProvenance(source=IngestionSource.MANUAL_PASTE),
             consent=ConsentMetadata(consent_granted=True),
+            ai_consent=True,
             text_content="Contact Telegram channel @daily123 for work.",
         )
         task_report = await task_orch.analyze_envelope(task_env)
@@ -536,6 +554,7 @@ def test_ai_only_task_and_identity_cues_are_capped_at_needs_verification(tmp_pat
             input_type=InputType.TEXT,
             provenance=SourceProvenance(source=IngestionSource.MANUAL_PASTE),
             consent=ConsentMetadata(consent_granted=True),
+            ai_consent=True,
             text_content="Please submit identity bundle at generic portal before the interview.",
         )
         identity_report = await identity_orch.analyze_envelope(identity_env)
@@ -548,6 +567,235 @@ def test_ai_only_task_and_identity_cues_are_capped_at_needs_verification(tmp_pat
         assert identity_finding.source_type == SourceType.AI_EXTRACTOR
         assert identity_finding.severity == Severity.MEDIUM
         assert identity_finding.evidence_strength == EvidenceStrength.MODERATE
+
+    asyncio.run(_run())
+
+
+class _TrackingAIAdapter(MockAIAdapter):
+    def __init__(
+        self,
+        *,
+        output: AIStructuredOpportunityOutput | None = None,
+        delay_seconds: float = 0.0,
+        raises: bool = False,
+    ) -> None:
+        super().__init__(output=output)
+        self.calls = 0
+        self.delay_seconds = delay_seconds
+        self.raises = raises
+        self.cancelled = False
+
+    async def analyze_untrusted_text(
+        self,
+        *,
+        text: str,
+        title: str | None,
+        timeout_seconds: float,
+    ):
+        self.calls += 1
+        try:
+            if self.delay_seconds:
+                await asyncio.sleep(self.delay_seconds)
+        except asyncio.CancelledError:
+            self.cancelled = True
+            raise
+        if self.raises:
+            raise RuntimeError("mock provider failure")
+        return await super().analyze_untrusted_text(
+            text=text,
+            title=title,
+            timeout_seconds=timeout_seconds,
+        )
+
+
+def _ai_test_envelope(text: str, *, ai_consent: bool = False) -> ContentEnvelope:
+    return ContentEnvelope(
+        input_type=InputType.TEXT,
+        provenance=SourceProvenance(source=IngestionSource.MANUAL_PASTE),
+        consent=ConsentMetadata(consent_granted=True),
+        ai_consent=ai_consent,
+        text_content=text,
+    )
+
+
+def _ai_coverage(report):
+    return next(
+        item for item in report.check_coverage
+        if item.check_name == "ai_structured_extraction"
+    )
+
+
+def test_ai_consent_defaults_to_false_for_opportunity_and_email_requests() -> None:
+    envelope = ContentEnvelope(
+        input_type=InputType.TEXT,
+        provenance=SourceProvenance(source=IngestionSource.MANUAL_PASTE),
+        consent=ConsentMetadata(consent_granted=True),
+        text_content="A synthetic opportunity message.",
+    )
+    email_request = EmailAnalyzeRequest(
+        subject="Synthetic internship offer",
+        body_text="A synthetic email body.",
+    )
+
+    assert envelope.ai_consent is False
+    assert email_request.ai_consent is False
+
+
+def test_ai_is_skipped_without_explicit_ai_consent(tmp_path: Path) -> None:
+    async def _run() -> None:
+        adapter = _TrackingAIAdapter(output=AIStructuredOpportunityOutput(claims=[]))
+        orchestrator, _ = _build_orchestrators(tmp_path, ai_adapter=adapter)
+
+        report = await orchestrator.analyze_envelope(
+            _ai_test_envelope("We are hiring interns for a summer program.")
+        )
+
+        assert adapter.calls == 0
+        assert report.status is not None
+        assert _ai_coverage(report).status == CheckCoverageStatus.SKIPPED
+        assert _ai_coverage(report).detail == "AI analysis not enabled by user."
+
+    asyncio.run(_run())
+
+
+def test_ai_runs_with_explicit_ai_consent(tmp_path: Path) -> None:
+    async def _run() -> None:
+        adapter = _TrackingAIAdapter(output=AIStructuredOpportunityOutput(claims=[]))
+        orchestrator, _ = _build_orchestrators(tmp_path, ai_adapter=adapter)
+
+        report = await orchestrator.analyze_envelope(
+            _ai_test_envelope("We are hiring interns for a summer program.", ai_consent=True)
+        )
+
+        assert adapter.calls == 1
+        assert _ai_coverage(report).status == CheckCoverageStatus.COMPLETED
+
+    asyncio.run(_run())
+
+
+def test_ai_budget_timeout_cancels_provider_and_preserves_scan(tmp_path: Path) -> None:
+    async def _run() -> None:
+        adapter = _TrackingAIAdapter(
+            output=AIStructuredOpportunityOutput(claims=[]),
+            delay_seconds=0.2,
+        )
+        orchestrator, _ = _build_orchestrators(
+            tmp_path,
+            ai_adapter=adapter,
+            ai_budget_seconds=0.02,
+        )
+
+        report = await orchestrator.analyze_envelope(
+            _ai_test_envelope("We are hiring interns for a summer program.", ai_consent=True)
+        )
+
+        assert adapter.calls == 1
+        assert adapter.cancelled
+        assert report.status is not None
+        assert _ai_coverage(report).status == CheckCoverageStatus.UNAVAILABLE
+        assert "timed out" in (_ai_coverage(report).detail or "")
+
+    asyncio.run(_run())
+
+
+def test_ai_provider_exception_preserves_scan(tmp_path: Path) -> None:
+    async def _run() -> None:
+        adapter = _TrackingAIAdapter(raises=True)
+        orchestrator, _ = _build_orchestrators(tmp_path, ai_adapter=adapter)
+
+        report = await orchestrator.analyze_envelope(
+            _ai_test_envelope("We are hiring interns for a summer program.", ai_consent=True)
+        )
+
+        assert adapter.calls == 1
+        assert report.status is not None
+        assert _ai_coverage(report).status == CheckCoverageStatus.UNAVAILABLE
+        assert "RuntimeError" in (_ai_coverage(report).detail or "")
+
+    asyncio.run(_run())
+
+
+def test_ai_metrics_record_contains_no_submitted_text_or_urls(
+    tmp_path: Path,
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    async def _run() -> None:
+        adapter = _TrackingAIAdapter(output=AIStructuredOpportunityOutput(claims=[]))
+        orchestrator, _ = _build_orchestrators(tmp_path, ai_adapter=adapter)
+        submitted_text = "We are hiring interns; see https://jobs.example/apply"
+
+        with caplog.at_level(logging.INFO, logger="inksentry.ai"):
+            await orchestrator.analyze_envelope(
+                _ai_test_envelope(submitted_text, ai_consent=True)
+            )
+
+        records = [
+            record for record in caplog.records
+            if getattr(record, "event", None) == "ai_scan_metrics"
+        ]
+        assert len(records) == 1
+        record_content = repr(records[0].__dict__)
+        assert submitted_text not in record_content
+        assert "https://jobs.example/apply" not in record_content
+        assert records[0].ai_used is True
+        assert records[0].claims_returned == 0
+        assert records[0].claims_verified == 0
+        assert records[0].claims_dropped == 0
+        assert isinstance(records[0].latency_ms, float)
+        assert isinstance(records[0].prompt_version, str)
+        formatted_record = json.loads(PrivacyJsonFormatter().format(records[0]))
+        assert formatted_record["ai_used"] is True
+        assert formatted_record["claims_returned"] == 0
+        assert formatted_record["claims_verified"] == 0
+        assert formatted_record["claims_dropped"] == 0
+        assert "latency_ms" in formatted_record
+        assert "prompt_version" in formatted_record
+        assert submitted_text not in json.dumps(formatted_record)
+        assert "https://jobs.example/apply" not in json.dumps(formatted_record)
+
+    asyncio.run(_run())
+
+
+def test_ai_claim_status_is_stable_across_immediate_and_delayed_results(
+    tmp_path: Path,
+) -> None:
+    async def _scan(path: Path, delay_seconds: float):
+        path.mkdir()
+        claim = AIClaim(
+            claim_type=AIClaimType.FEE_DEMAND,
+            evidence_quote="Pay a mandatory Rs 1,500 registration fee",
+            money_direction="from_applicant",
+            amount_text="Rs 1,500",
+            confidence="high",
+            language="en",
+        )
+        adapter = _TrackingAIAdapter(
+            output=AIStructuredOpportunityOutput(claims=[claim]),
+            delay_seconds=delay_seconds,
+        )
+        orchestrator, _ = _build_orchestrators(
+            path,
+            ai_adapter=adapter,
+            ai_semantic_v2=True,
+            ai_budget_seconds=0.5,
+        )
+        report = await orchestrator.analyze_envelope(
+            _ai_test_envelope(
+                "We are hiring interns. Pay a mandatory Rs 1,500 registration fee today.",
+                ai_consent=True,
+            )
+        )
+        assert adapter.calls == 1
+        return report
+
+    async def _run() -> None:
+        immediate = await _scan(tmp_path / "immediate", 0.0)
+        delayed = await _scan(tmp_path / "delayed", 0.02)
+
+        assert immediate.status == delayed.status
+        assert [f.signal_code for f in immediate.findings] == [
+            f.signal_code for f in delayed.findings
+        ]
 
     asyncio.run(_run())
 
