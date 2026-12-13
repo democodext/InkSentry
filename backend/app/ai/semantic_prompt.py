@@ -114,10 +114,106 @@ def strict_json_schema() -> dict[str, Any]:
     return schema
 
 
-def gemini_response_schema() -> dict[str, Any]:
-    """Return a Gemini-compatible responseSchema with local refs expanded."""
+_GEMINI_SCHEMA_KEYS = frozenset(
+    {
+        "type",
+        "enum",
+        "items",
+        "properties",
+        "required",
+        "minItems",
+        "maxItems",
+        "description",
+        "nullable",
+    }
+)
 
-    schema = strict_json_schema()
-    schema.pop("title", None)
-    schema.pop("$schema", None)
-    return schema
+
+def _resolve_schema_ref(schema: dict[str, Any], ref: str) -> Any:
+    if not ref.startswith("#/"):
+        raise ValueError(f"Unsupported Gemini schema reference: {ref}")
+
+    resolved: Any = schema
+    try:
+        for part in ref[2:].split("/"):
+            key = part.replace("~1", "/").replace("~0", "~")
+            if isinstance(resolved, dict):
+                resolved = resolved[key]
+            elif isinstance(resolved, list):
+                resolved = resolved[int(key)]
+            else:
+                raise KeyError(key)
+    except (IndexError, KeyError, ValueError) as exc:
+        raise ValueError(f"Unable to resolve Gemini schema reference: {ref}") from exc
+    return deepcopy(resolved)
+
+
+def _to_gemini_schema(schema: dict[str, Any]) -> dict[str, Any]:
+    """Inline local refs and retain only Gemini-supported response schema fields."""
+    active_refs: set[str] = set()
+
+    def convert(node: Any) -> Any:
+        if isinstance(node, list):
+            return [convert(item) for item in node]
+        if not isinstance(node, dict):
+            return deepcopy(node)
+
+        ref = node.get("$ref")
+        if ref is not None:
+            if not isinstance(ref, str):
+                raise ValueError("Gemini schema references must be strings.")
+            if ref in active_refs:
+                raise ValueError(f"Recursive Gemini schema reference is unsupported: {ref}")
+            resolved = _resolve_schema_ref(schema, ref)
+            if not isinstance(resolved, dict):
+                raise ValueError(f"Gemini schema reference must resolve to an object: {ref}")
+            active_refs.add(ref)
+            try:
+                merged = {**resolved, **{key: value for key, value in node.items() if key != "$ref"}}
+                return convert(merged)
+            finally:
+                active_refs.remove(ref)
+
+        if "anyOf" in node:
+            alternatives = node["anyOf"]
+            if not isinstance(alternatives, list):
+                raise ValueError("Gemini schema anyOf must be a list.")
+            non_null = [
+                alternative
+                for alternative in alternatives
+                if not (
+                    isinstance(alternative, dict)
+                    and alternative.get("type") == "null"
+                )
+            ]
+            has_null = len(non_null) != len(alternatives)
+            if not has_null or len(non_null) != 1 or not isinstance(non_null[0], dict):
+                raise ValueError("Gemini only supports anyOf with one non-null branch and null.")
+            siblings = {key: value for key, value in node.items() if key != "anyOf"}
+            nullable_schema = convert({**non_null[0], **siblings})
+            if not isinstance(nullable_schema, dict):
+                raise ValueError("Nullable Gemini schema branch must be an object.")
+            nullable_schema["nullable"] = True
+            return nullable_schema
+
+        result: dict[str, Any] = {}
+        for key, value in node.items():
+            if key not in _GEMINI_SCHEMA_KEYS:
+                continue
+            if key == "properties" and isinstance(value, dict):
+                result[key] = {name: convert(child) for name, child in value.items()}
+            elif key == "items":
+                result[key] = convert(value)
+            else:
+                result[key] = deepcopy(value)
+        return result
+
+    converted = convert(schema)
+    if not isinstance(converted, dict):
+        raise ValueError("Gemini response schema must be a JSON object schema.")
+    return converted
+
+
+def gemini_response_schema() -> dict[str, Any]:
+    """Build the Gemini-supported schema subset from the Pydantic response model."""
+    return _to_gemini_schema(AIStructuredOpportunityOutput.model_json_schema())

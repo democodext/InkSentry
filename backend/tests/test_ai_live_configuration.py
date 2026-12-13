@@ -41,6 +41,10 @@ def test_ai_adapter_uses_existing_default_model(
     assert adapter._model == default_model
 
 
+def test_gemini_default_model_uses_current_flash_model() -> None:
+    assert DEFAULT_GEMINI_MODEL == "gemini-3.8-flash"
+
+
 @pytest.mark.parametrize(
     ("provider", "adapter_type"),
     [

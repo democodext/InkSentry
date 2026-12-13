@@ -95,15 +95,42 @@ def test_shared_prompt_contains_claim_types_hindi_and_all_eight_examples() -> No
 def test_strict_provider_schemas_include_claims_and_forbid_extra_fields() -> None:
     openai_schema = strict_json_schema()
     gemini_schema = gemini_response_schema()
+    removed_keys = {
+        "$defs",
+        "$ref",
+        "$schema",
+        "additionalProperties",
+        "title",
+        "default",
+        "examples",
+        "format",
+        "anyOf",
+    }
+
+    def assert_no_removed_keys(node: object) -> None:
+        if isinstance(node, dict):
+            assert removed_keys.isdisjoint(node)
+            for value in node.values():
+                assert_no_removed_keys(value)
+        elif isinstance(node, list):
+            for value in node:
+                assert_no_removed_keys(value)
 
     assert openai_schema["additionalProperties"] is False
     assert openai_schema["properties"]["claims"]["items"]["additionalProperties"] is False
-    assert gemini_schema["additionalProperties"] is False
-    assert gemini_schema["properties"]["claims"]["items"]["additionalProperties"] is False
+    assert_no_removed_keys(gemini_schema)
+    claims_schema = gemini_schema["properties"]["claims"]
+    assert claims_schema["type"] == "array"
+    claim_type_schema = claims_schema["items"]["properties"]["claim_type"]
+    assert claim_type_schema["enum"] == [claim_type.value for claim_type in AIClaimType]
+    assert gemini_schema["properties"]["claimed_company"]["nullable"] is True
 
 
 def test_gemini_adapter_drops_hallucinated_claim_and_reports_scrubbed_text() -> None:
+    captured: dict[str, object] = {}
+
     def _handler(_request: httpx.Request) -> httpx.Response:
+        captured.update(json.loads(_request.content))
         payload = {
             "candidates": [
                 {
@@ -150,6 +177,7 @@ def test_gemini_adapter_drops_hallucinated_claim_and_reports_scrubbed_text() -> 
     assert result.dropped_claims == 1
     assert "ordinary engineering note" in result.scrubbed_text
     assert result.prompt_version == "sem-v2.1"
+    assert captured["generationConfig"]["responseSchema"] == gemini_response_schema()
 
 
 def test_openai_adapter_payload_uses_strict_json_schema() -> None:

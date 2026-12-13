@@ -20,4 +20,6 @@ The H-SCM-07 mock test returned **HIGH RISK / SUSPICIOUS**. Its findings were de
 
 Set `INKSENTRY_AI_SEMANTIC_V2=true` and configure a supported non-`none` provider plus `INKSENTRY_AI_API_KEY` in the backend environment. No provider key is included here.
 
+The Gemini adapter defaults to `gemini-3.8-flash`; `INKSENTRY_AI_MODEL` overrides the model. Gemini requests use a converted response schema that removes unsupported JSON Schema keywords, while OpenAI retains its strict-schema request path.
+
 No improvement with a live AI provider has been measured. Concurrency and latency work, plain-text “not applicable” handling, and a fresh held-out evaluation set are still outstanding. The benchmark comparison above measures unchanged behavior with AI off; it is not evidence of live-provider accuracy.

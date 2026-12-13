@@ -16,7 +16,7 @@ from app.security.pii_scrubber import PIIScrubber
 from app.security.prompt_defense import PromptDefenseBoundary
 
 _TASK_INSTRUCTION = get_shared_task_instruction()
-DEFAULT_GEMINI_MODEL = "gemini-2.0-flash"
+DEFAULT_GEMINI_MODEL = "gemini-3.8-flash"
 
 
 class GeminiStructuredAdapter:
