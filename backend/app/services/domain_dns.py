@@ -15,6 +15,7 @@ import httpcore
 import httpx
 
 from app.core.exceptions import InkSentryError, SSRFBlockedError
+from app.core.pipeline_timing import timed_await
 from app.schemas.common import CheckCoverageStatus, EvidenceStrength, Severity, SourceType
 from app.schemas.responses import FindingDTO
 from app.security.ssrf_guard import SafeHttpClient, validate_ip_address
@@ -159,9 +160,12 @@ class DomainDnsService:
 
         host = normalized.ascii_host
         try:
-            records = await asyncio.wait_for(
-                self._dns.lookup(host, timeout_seconds=self._dns_timeout),
-                timeout=self._dns_timeout + 0.5,
+            records = await timed_await(
+                "dns",
+                asyncio.wait_for(
+                    self._dns.lookup(host, timeout_seconds=self._dns_timeout),
+                    timeout=self._dns_timeout + 0.5,
+                ),
             )
         except asyncio.TimeoutError:
             records = DnsRecordsSnapshot(lookup_error="DNS lookup exceeded timeout budget.")
@@ -231,7 +235,9 @@ class DomainDnsService:
         registrable = normalized.registrable_domain or extract_registrable_domain(host)
 
         if self._rdap_enabled and registrable:
-            domain_age_days, rdap_status, rdap_limitation = await self._lookup_rdap_age(registrable)
+            domain_age_days, rdap_status, rdap_limitation = await timed_await(
+                "rdap", self._lookup_rdap_age(registrable)
+            )
             if rdap_limitation:
                 limitations.append(rdap_limitation)
             if domain_age_days is not None and domain_age_days < 30:

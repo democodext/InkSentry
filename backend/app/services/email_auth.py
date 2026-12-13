@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import asyncio
 import email.utils
 from dataclasses import dataclass, field
 from datetime import datetime, timezone
@@ -232,31 +233,42 @@ class EmailAuthenticationService:
         dns_dmarc_policy: str | None = None
         if from_domain:
             checks_performed.append("dns_spf_dmarc_policy_check")
-            try:
-                spf_snap = await self._dns.lookup(from_domain, timeout_seconds=self._dns_timeout)
-                if spf_snap.lookup_error:
-                    unavailable.append(f"dns_spf_txt:{from_domain} ({spf_snap.lookup_error})")
-                else:
-                    dns_checked.append(f"DNS TXT SPF ({from_domain})")
-                    dns_spf_present = any("v=spf1" in txt.lower() for txt in spf_snap.txt_records)
-            except Exception:
-                unavailable.append(f"dns_spf_txt:{from_domain}")
 
-            try:
-                dmarc_snap = await self._dns.lookup(f"_dmarc.{from_domain}", timeout_seconds=self._dns_timeout)
-                if dmarc_snap.lookup_error:
-                    unavailable.append(f"dns_dmarc_txt:_dmarc.{from_domain}")
-                else:
-                    dns_checked.append(f"DNS TXT DMARC (_dmarc.{from_domain})")
-                    for txt in dmarc_snap.txt_records:
-                        if "v=dmarc1" in txt.lower():
-                            pm = _DMARC_POLICY_RE.search(txt)
-                            dns_dmarc_policy = pm.group(1).lower() if pm else "present_no_policy_tag"
-                            break
-                    if dns_dmarc_policy is None:
-                        dns_dmarc_policy = "missing"
-            except Exception:
+            async def lookup_or_none(hostname: str) -> DnsRecordsSnapshot | None:
+                try:
+                    return await self._dns.lookup(
+                        hostname,
+                        timeout_seconds=self._dns_timeout,
+                    )
+                except Exception:
+                    return None
+
+            spf_snap, dmarc_snap = await asyncio.gather(
+                lookup_or_none(from_domain),
+                lookup_or_none(f"_dmarc.{from_domain}"),
+            )
+
+            if spf_snap is None:
+                unavailable.append(f"dns_spf_txt:{from_domain}")
+            elif spf_snap.lookup_error:
+                unavailable.append(f"dns_spf_txt:{from_domain} ({spf_snap.lookup_error})")
+            else:
+                dns_checked.append(f"DNS TXT SPF ({from_domain})")
+                dns_spf_present = any("v=spf1" in txt.lower() for txt in spf_snap.txt_records)
+
+            if dmarc_snap is None:
                 unavailable.append(f"dns_dmarc_txt:_dmarc.{from_domain}")
+            elif dmarc_snap.lookup_error:
+                unavailable.append(f"dns_dmarc_txt:_dmarc.{from_domain}")
+            else:
+                dns_checked.append(f"DNS TXT DMARC (_dmarc.{from_domain})")
+                for txt in dmarc_snap.txt_records:
+                    if "v=dmarc1" in txt.lower():
+                        pm = _DMARC_POLICY_RE.search(txt)
+                        dns_dmarc_policy = pm.group(1).lower() if pm else "present_no_policy_tag"
+                        break
+                if dns_dmarc_policy is None:
+                    dns_dmarc_policy = "missing"
 
             if dns_dmarc_policy in {"none", "missing"}:
                 alignment_notes.append(

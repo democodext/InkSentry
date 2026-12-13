@@ -20,6 +20,7 @@ from uuid import uuid4
 from app.adapters.ai.base import AIAnalysisResult, AIExtractionPort
 from app.classification.context_classifier import ContextClassifier
 from app.core.logging import get_logger
+from app.core.pipeline_timing import timed_await, timed_pipeline, timed_stage
 from app.extraction.opportunity_extractor import OpportunityExtractionService
 from app.opportunity_intel.company_verification import CompanyVerificationService
 from app.opportunity_intel.recruiter_verification import RecruiterVerificationService
@@ -74,6 +75,7 @@ class OpportunityAnalysisOrchestrator:
         self._ai_timeout_seconds = ai_timeout_seconds
         self._ai_semantic_v2 = ai_semantic_v2
 
+    @timed_pipeline("opportunity")
     async def analyze_envelope(self, envelope: ContentEnvelope) -> RiskReportResponse:
         """Execute Stage 3 full pipeline: INGEST -> EXTRACT -> CLASSIFY -> VERIFY -> AGGREGATE -> REPORT."""
         now = datetime.now(timezone.utc)
@@ -88,10 +90,13 @@ class OpportunityAnalysisOrchestrator:
         ai_result: AIAnalysisResult | None = None
         text_for_ai = (envelope.text_content or "").strip()
         if text_for_ai and self._ai_adapter.is_configured:
-            ai_result = await self._ai_adapter.analyze_untrusted_text(
-                text=text_for_ai,
-                title=envelope.title,
-                timeout_seconds=self._ai_timeout_seconds,
+            ai_result = await timed_await(
+                "ai_call",
+                self._ai_adapter.analyze_untrusted_text(
+                    text=text_for_ai,
+                    title=envelope.title,
+                    timeout_seconds=self._ai_timeout_seconds,
+                ),
             )
             if ai_result.used_ai:
                 checks_performed.append(f"ai_structured_extraction ({ai_result.provider})")
@@ -126,10 +131,13 @@ class OpportunityAnalysisOrchestrator:
                     limitations.append(error_reason)
         else:
             # Still inspect for prompt-injection phrasing deterministically via null adapter
-            ai_result = await self._ai_adapter.analyze_untrusted_text(
-                text=text_for_ai,
-                title=envelope.title,
-                timeout_seconds=self._ai_timeout_seconds,
+            ai_result = await timed_await(
+                "ai_call",
+                self._ai_adapter.analyze_untrusted_text(
+                    text=text_for_ai,
+                    title=envelope.title,
+                    timeout_seconds=self._ai_timeout_seconds,
+                ),
             )
             checks_not_performed.append("ai_structured_extraction (unconfigured; deterministic mode active)")
             check_coverage.append(
@@ -143,7 +151,8 @@ class OpportunityAnalysisOrchestrator:
             )
 
         # 2. Context Classification
-        classification = self._classifier.classify(envelope, ai_result=ai_result)
+        with timed_stage("context_classification"):
+            classification = self._classifier.classify(envelope, ai_result=ai_result)
         check_coverage.append(
             CheckCoverageDTO(
                 check_name="context_classification",
@@ -170,18 +179,19 @@ class OpportunityAnalysisOrchestrator:
                     detail="No inspectable URLs present.",
                 ),
             ]
-            evaluation = self._risk_policy.evaluate(
-                findings=[],
-                coverage=CoverageTelemetry(
-                    checks_performed=[],
-                    checks_not_performed=["opportunity_verification", "url_threat_intelligence"],
-                    critical_checks_failed=True,
-                    extra_limitations=["Submitted content lacked sufficient text or URLs to inspect."],
-                    context_category=classification.category,
-                    is_recruitment_related=classification.is_recruitment_related,
-                    check_coverage=unknown_cov,
-                ),
-            )
+            with timed_stage("opportunity.policy_evaluation"):
+                evaluation = self._risk_policy.evaluate(
+                    findings=[],
+                    coverage=CoverageTelemetry(
+                        checks_performed=[],
+                        checks_not_performed=["opportunity_verification", "url_threat_intelligence"],
+                        critical_checks_failed=True,
+                        extra_limitations=["Submitted content lacked sufficient text or URLs to inspect."],
+                        context_category=classification.category,
+                        is_recruitment_related=classification.is_recruitment_related,
+                        check_coverage=unknown_cov,
+                    ),
+                )
             return RiskReportResponse(
                 scan_id=scan_id,
                 input_type=envelope.input_type,
@@ -201,11 +211,12 @@ class OpportunityAnalysisOrchestrator:
             )
 
         # 3. Structured Entity & Claim Extraction
-        extraction = self._extractor.extract(
-            envelope,
-            ai_result=ai_result,
-            classification=classification,
-        )
+        with timed_stage("extraction"):
+            extraction = self._extractor.extract(
+                envelope,
+                ai_result=ai_result,
+                classification=classification,
+            )
         check_coverage.append(
             CheckCoverageDTO(
                 check_name="opportunity_extraction",
@@ -219,20 +230,21 @@ class OpportunityAnalysisOrchestrator:
         urls_to_scan = list(extraction.claims.application_urls[:_MAX_APPLICATION_URLS_TO_SCAN])
         url_executions: list[SingleUrlExecution] = []
         if urls_to_scan:
-            url_executions = list(
-                await asyncio.gather(
-                    *(
-                        self._url_pipeline.scan_single_url(
-                            u,
-                            raise_on_malformed=False,
-                            claimed_company=extraction.claims.claimed_company,
-                            claimed_domain=extraction.claims.claimed_company_domain,
-                            context_is_hiring=bool(classification.is_recruitment_related),
+            with timed_stage("url_scans"):
+                url_executions = list(
+                    await asyncio.gather(
+                        *(
+                            self._url_pipeline.scan_single_url(
+                                u,
+                                raise_on_malformed=False,
+                                claimed_company=extraction.claims.claimed_company,
+                                claimed_domain=extraction.claims.claimed_company_domain,
+                                context_is_hiring=bool(classification.is_recruitment_related),
+                            )
+                            for u in urls_to_scan
                         )
-                        for u in urls_to_scan
                     )
                 )
-            )
             for idx, exec_res in enumerate(url_executions):
                 for chk in exec_res.checks_performed:
                     label = f"url_pipeline:{chk}"
@@ -292,10 +304,13 @@ class OpportunityAnalysisOrchestrator:
         company_verification: CompanyVerificationDTO | None = None
         recruiter_verification: RecruiterVerificationDTO | None = None
         if should_verify_company:
-            company_verification = await self._company_verifier.verify(
-                extraction,
-                scanned_urls=scanned_url_dtos,
-                is_recruitment=bool(classification.is_recruitment_related),
+            company_verification = await timed_await(
+                "company_verification",
+                self._company_verifier.verify(
+                    extraction,
+                    scanned_urls=scanned_url_dtos,
+                    is_recruitment=bool(classification.is_recruitment_related),
+                ),
             )
             checks_performed.append("company_verification")
             limitations.extend(company_verification.limitations)
@@ -346,10 +361,13 @@ class OpportunityAnalysisOrchestrator:
             )
 
         if should_verify_recruiter and company_verification is not None:
-            recruiter_verification = await self._recruiter_verifier.verify(
-                extraction,
-                company_verification=company_verification,
-                scanned_urls=scanned_url_dtos,
+            recruiter_verification = await timed_await(
+                "recruiter_verification",
+                self._recruiter_verifier.verify(
+                    extraction,
+                    company_verification=company_verification,
+                    scanned_urls=scanned_url_dtos,
+                ),
             )
             checks_performed.append("recruiter_verification")
             limitations.extend(recruiter_verification.limitations)
@@ -385,14 +403,15 @@ class OpportunityAnalysisOrchestrator:
             )
 
         # 6. Opportunity Scam Signal Detection
-        opp_findings = self._signal_engine.evaluate(
-            classification=classification,
-            extraction=extraction,
-            company_verification=company_verification,
-            recruiter_verification=recruiter_verification,
-            scanned_urls=scanned_url_dtos,
-            ai_result=ai_result,
-        )
+        with timed_stage("opportunity_signal_rules"):
+            opp_findings = self._signal_engine.evaluate(
+                classification=classification,
+                extraction=extraction,
+                company_verification=company_verification,
+                recruiter_verification=recruiter_verification,
+                scanned_urls=scanned_url_dtos,
+                ai_result=ai_result,
+            )
         if self._ai_semantic_v2 and ai_result is not None and ai_result.used_ai:
             if ai_result.output is not None and ai_result.output.semantic_intent:
                 limitations.append(
@@ -459,18 +478,19 @@ class OpportunityAnalysisOrchestrator:
         )
 
         dedup_limitations = list(dict.fromkeys(limitations))
-        evaluation = self._risk_policy.evaluate(
-            findings=all_findings,
-            coverage=CoverageTelemetry(
-                checks_performed=list(dict.fromkeys(checks_performed)),
-                checks_not_performed=list(dict.fromkeys(checks_not_performed)),
-                critical_checks_failed=critical_failed,
-                extra_limitations=dedup_limitations,
-                context_category=classification.category,
-                is_recruitment_related=classification.is_recruitment_related,
-                check_coverage=check_coverage,
-            ),
-        )
+        with timed_stage("opportunity.policy_evaluation"):
+            evaluation = self._risk_policy.evaluate(
+                findings=all_findings,
+                coverage=CoverageTelemetry(
+                    checks_performed=list(dict.fromkeys(checks_performed)),
+                    checks_not_performed=list(dict.fromkeys(checks_not_performed)),
+                    critical_checks_failed=critical_failed,
+                    extra_limitations=dedup_limitations,
+                    context_category=classification.category,
+                    is_recruitment_related=classification.is_recruitment_related,
+                    check_coverage=check_coverage,
+                ),
+            )
 
         summary = self._build_summary(
             status=evaluation.status,
@@ -503,13 +523,16 @@ class OpportunityAnalysisOrchestrator:
         )
 
         if self._metadata_repo is not None:
-            await self._metadata_repo.save_metadata(
-                ScanMetadataRecord(
-                    scan_id=str(scan_id),
-                    input_type=envelope.input_type.value,
-                    status=evaluation.status.value,
-                    finding_codes=[f.signal_code for f in evaluation.deduplicated_findings],
-                    checked_at=now.isoformat(),
+            await timed_await(
+                "opportunity.metadata_write",
+                self._metadata_repo.save_metadata(
+                    ScanMetadataRecord(
+                        scan_id=str(scan_id),
+                        input_type=envelope.input_type.value,
+                        status=evaluation.status.value,
+                        finding_codes=[f.signal_code for f in evaluation.deduplicated_findings],
+                        checked_at=now.isoformat(),
+                    )
                 )
             )
 

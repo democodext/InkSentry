@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 import logging
+import math
 import re
 from contextvars import ContextVar
 from datetime import datetime, timezone
@@ -48,6 +49,28 @@ class PrivacyJsonFormatter(logging.Formatter):
         path = getattr(record, "path", None)
         if isinstance(path, str):
             payload["path"] = path
+        pipeline_type = getattr(record, "pipeline_type", None)
+        if isinstance(pipeline_type, str) and pipeline_type in {
+            "email",
+            "opportunity",
+            "url",
+        }:
+            payload["pipeline_type"] = pipeline_type
+        duration_ms = getattr(record, "duration_ms", None)
+        if isinstance(duration_ms, (int, float)) and math.isfinite(duration_ms):
+            payload["duration_ms"] = round(duration_ms, 1)
+        stage_durations_ms = getattr(record, "stage_durations_ms", None)
+        if isinstance(stage_durations_ms, dict):
+            safe_durations = {
+                stage: round(value, 1)
+                for stage, value in stage_durations_ms.items()
+                if isinstance(stage, str)
+                and re.fullmatch(r"[a-z0-9_.]+", stage)
+                and isinstance(value, (int, float))
+                and math.isfinite(value)
+            }
+            if safe_durations:
+                payload["stage_durations_ms"] = safe_durations
         return json.dumps(payload, ensure_ascii=True)
 
 
