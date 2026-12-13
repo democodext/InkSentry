@@ -3,8 +3,11 @@
 from __future__ import annotations
 
 from datetime import datetime, timezone
-from typing import Literal
+from typing import TYPE_CHECKING, Literal
 from uuid import UUID, uuid4
+
+if TYPE_CHECKING:
+    from app.schemas.document_research import DocumentVerificationDTO
 
 from pydantic import AliasChoices, BaseModel, ConfigDict, Field, field_validator
 
@@ -499,6 +502,8 @@ class CheckCoverageDTO(StrictSchema):
         "entity_verification",
         "email_authentication",
         "document_extraction",
+        "document_verification",
+        "live_research",
         "ai_extraction",
         "policy_engine",
     ]
@@ -521,6 +526,7 @@ class RiskReportResponse(StrictSchema):
     recruiter_verification: RecruiterVerificationDTO | None = None
     email_auth: EmailAuthSummaryDTO | None = None
     document_analysis: DocumentAnalysisDTO | None = None
+    document_verification: "DocumentVerificationDTO | None" = None
     findings: list[FindingDTO] = Field(default_factory=list, max_length=100)
     urls: list[UrlScanDTO] = Field(default_factory=list, max_length=20)
     checks_performed: list[str] = Field(default_factory=list, max_length=50)
@@ -627,3 +633,8 @@ class UserReportAssertionDTO(StrictSchema):
         if value.tzinfo is None:
             return value.replace(tzinfo=timezone.utc)
         return value.astimezone(timezone.utc)
+
+
+from app.schemas.document_research import DocumentVerificationDTO  # noqa: E402, F401
+
+RiskReportResponse.model_rebuild()

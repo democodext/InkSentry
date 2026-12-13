@@ -1005,3 +1005,60 @@ class SqliteThreatCorrelationRepository:
             ips=ips,
             now_epoch=epoch,
         )
+
+
+class SqliteResearchCacheRepository:
+    """Short-TTL SQLite cache for bounded web research queries and public page fetches."""
+
+    def __init__(self, sqlite_path: str) -> None:
+        self._sqlite_path = sqlite_path
+
+    def _get_sync(self, hashed_key: str, now_epoch: int) -> dict[str, object] | None:
+        with open_sqlite_connection(self._sqlite_path, timeout=5.0) as conn:
+            row = conn.execute(
+                """
+                SELECT payload_json
+                FROM research_cache
+                WHERE cache_key_sha256 = ? AND expires_at_epoch > ?
+                """,
+                (hashed_key, now_epoch),
+            ).fetchone()
+        if row is None:
+            return None
+        loaded = json.loads(row[0])
+        return dict(loaded) if isinstance(loaded, dict) else None
+
+    def _set_sync(
+        self,
+        hashed_key: str,
+        provider: str,
+        payload: dict[str, object],
+        expires_at_epoch: int,
+    ) -> None:
+        with open_sqlite_connection(self._sqlite_path, timeout=5.0) as conn:
+            conn.execute(
+                """
+                INSERT OR REPLACE INTO research_cache
+                (cache_key_sha256, provider, payload_json, expires_at_epoch)
+                VALUES (?, ?, ?, ?)
+                """,
+                (hashed_key, provider, json.dumps(payload), expires_at_epoch),
+            )
+            conn.commit()
+
+    async def get_cached(self, hashed_key: str, *, now_epoch: int | None = None) -> dict[str, object] | None:
+        epoch = now_epoch if now_epoch is not None else int(time.time())
+        return await asyncio.to_thread(self._get_sync, hashed_key, epoch)
+
+    async def set_cached(
+        self,
+        *,
+        hashed_key: str,
+        provider: str,
+        payload: dict[str, object],
+        ttl_seconds: int,
+        now_epoch: int | None = None,
+    ) -> None:
+        epoch = now_epoch if now_epoch is not None else int(time.time())
+        await asyncio.to_thread(self._set_sync, hashed_key, provider, payload, epoch + max(1, ttl_seconds))
+

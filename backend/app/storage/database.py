@@ -101,6 +101,16 @@ CREATE TABLE IF NOT EXISTS threat_indicators (
 
 CREATE INDEX IF NOT EXISTS idx_threat_indicators_domain
     ON threat_indicators (registrable_domain, expires_at_epoch);
+
+CREATE TABLE IF NOT EXISTS research_cache (
+    cache_key_sha256 TEXT PRIMARY KEY,
+    provider TEXT NOT NULL,
+    payload_json TEXT NOT NULL,
+    expires_at_epoch INTEGER NOT NULL
+);
+
+CREATE INDEX IF NOT EXISTS idx_research_cache_expiry
+    ON research_cache (expires_at_epoch);
 """
 
 
@@ -148,6 +158,7 @@ _REQUIRED_TABLES = (
     "beta_tester_tokens",
     "domain_observations",
     "threat_indicators",
+    "research_cache",
 )
 
 
