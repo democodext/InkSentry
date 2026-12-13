@@ -122,6 +122,30 @@ class TestContextClassifier:
 
 
 class TestOpportunityExtractionService:
+    def test_subject_only_slogan_is_not_used_as_company_name(self) -> None:
+        env = _envelope(
+            input_type=InputType.INTERNSHIP_OPPORTUNITY,
+            title="Software Internship - Your Summer Virtual Training Journey Starts Now",
+            text=".",
+        )
+
+        claims = OpportunityExtractionService().extract(env).claims
+
+        assert claims.claimed_company is None
+        assert claims.claimed_organization is None
+
+    def test_normal_acme_corp_subject_suffix_still_extracts_company(self) -> None:
+        env = _envelope(
+            input_type=InputType.INTERNSHIP_OPPORTUNITY,
+            title="Software Engineering Internship - Acme Corp",
+            text=".",
+        )
+
+        claims = OpportunityExtractionService().extract(env).claims
+
+        assert claims.claimed_company == "Acme Corp"
+        assert claims.claimed_organization == "Acme Corp"
+
     def test_extracts_entities_with_provenance_and_leaves_missing_as_none(self) -> None:
         extractor = OpportunityExtractionService()
         env = _envelope(

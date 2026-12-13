@@ -82,6 +82,9 @@ _NON_COMPANY_TITLE_OR_PROVIDER_NAMES = frozenset(
         "sign in",
     }
 )
+_TITLE_MARKETING_TERMS = frozenset(
+    {"journey", "starts", "welcome", "your", "summer", "virtual", "training", "opportunity", "exciting"}
+)
 
 _WEBMAIL_PAGE_HOSTS = frozenset(
     {
@@ -102,6 +105,7 @@ _COMPANY_PATTERNS = (
     re.compile(r"(?im)^\s*(?:company|organization|employer)\s*[:\-]\s*([A-Z0-9][A-Za-z0-9 &.,'-]{1,80})$"),
     re.compile(r"(?i)\b(?:internship|job|role|position|opening|placed|selected|selection|offer)[ \t]+(?:at|with)[ \t]+([A-Z][A-Za-z0-9&.'-]*(?:[ \t]+[A-Z][A-Za-z0-9&.'-]*){0,3})\b"),
     re.compile(r"\b([A-Z][A-Za-z0-9&.'-]*(?:[ \t]+[A-Z][A-Za-z0-9&.'-]*){0,2})[ \t]+(?:is[ \t]+hiring|is[ \t]+looking[ \t]+for|careers)\b"),
+    re.compile(r"\b([A-Z][A-Za-z0-9&.'-]*(?:[ \t]+[A-Z][A-Za-z0-9&.'-]*){0,3})[ \t]+\((?:https?://)[A-Za-z0-9.-]+"),
 )
 
 _ROLE_PATTERNS = (
@@ -171,6 +175,23 @@ def sanitize_compensation_display(raw: str | None) -> str | None:
         _logger.debug("discarded_implausible_small_compensation value=%.1f", numeric_val)
         return None
     return cleaned
+
+
+def _title_suffix_matches_sender_domain(candidate: str, sender_domain: str | None) -> bool:
+    words = candidate.lower().split()
+    if not 1 <= len(words) <= 3 or any(
+        word.strip(".,:;!?") in _TITLE_MARKETING_TERMS for word in words
+    ):
+        return False
+    if not sender_domain:
+        return True
+    domain_label = extract_registrable_domain(sender_domain).split(".", 1)[0]
+    candidate_words = re.findall(r"[a-z0-9]+", candidate.lower())
+    domain_compact = re.sub(r"[^a-z0-9]", "", domain_label)
+    return any(
+        re.sub(r"[^a-z0-9]", "", " ".join(candidate_words[:end])) == domain_compact
+        for end in range(1, len(candidate_words) + 1)
+    )
 
 
 def sanitize_entity_text(raw: str | None, *, max_len: int = 80) -> str | None:
@@ -511,6 +532,12 @@ class OpportunityExtractionService:
         # 2. Claimed company/organization & domain (skip webmail providers / prose guesses in non-recruitment)
         claimed_company: str | None = None
         claimed_organization: str | None = None
+        sender_domain = sender_email.split("@", 1)[1].lower() if (sender_email and "@" in sender_email) else None
+        corporate_sender_domain = (
+            sender_domain
+            if sender_domain and extract_registrable_domain(sender_domain) not in _FREE_WEBMAIL_DOMAINS
+            else None
+        )
         company_pats = _COMPANY_PATTERNS if is_recruitment_context else (_COMPANY_PATTERNS[0],)
         for pat in company_pats:
             m = pat.search(combined)
@@ -540,6 +567,7 @@ class OpportunityExtractionService:
                     2 <= len(last) <= 60
                     and "@" not in last
                     and last.lower() not in _NON_COMPANY_TITLE_OR_PROVIDER_NAMES
+                    and _title_suffix_matches_sender_domain(last, corporate_sender_domain)
                 ):
                     claimed_company = last
                     claimed_organization = last
@@ -550,7 +578,6 @@ class OpportunityExtractionService:
             ContextCategory.PAID_TRAINING_PROGRAM,
             ContextCategory.EDUCATIONAL_PROMOTION,
         }
-        sender_domain = sender_email.split("@", 1)[1].lower() if (sender_email and "@" in sender_email) else None
         program_domain_email = (
             corporate_body_author_email
             if (is_program_context and corporate_body_author_email and (not sender_domain or sender_domain in _FREE_WEBMAIL_DOMAINS))
@@ -583,6 +610,9 @@ class OpportunityExtractionService:
                 if not claimed_organization:
                     org_label = claimed_company_domain.split(".", 1)[0].capitalize()
                     claimed_organization = org_label
+                if not claimed_company:
+                    claimed_company = claimed_organization
+                    add_ev("claimed_company", claimed_company, domain_source_email, "structured_header", "medium", "sender_email")
                 add_ev(
                     "claimed_company_domain",
                     claimed_company_domain,
