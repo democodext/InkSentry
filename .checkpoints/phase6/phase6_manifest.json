@@ -1,0 +1,104 @@
+{
+  "checkpoint": "phase6_complete",
+  "created_at": "2026-12-12T20:29:53.153067+00:00",
+  "git_repository_present": false,
+  "verified_tests": {
+    "backend_pytest": "187 passed in 24.31s",
+    "extension_typecheck": "passed (0 errors)",
+    "extension_vitest": "40 passed across 4 files",
+    "extension_build": "passed",
+    "benchmark_reproducible_identical": true
+  },
+  "files": [
+    {
+      "path": "backend/app/schemas/responses.py",
+      "bytes": 19525,
+      "sha256": "9afea2878a5c9de8d8fcd83176d4658529b6d9f2879e02fc348d0ae1d885503c"
+    },
+    {
+      "path": "backend/app/extraction/opportunity_extractor.py",
+      "bytes": 42910,
+      "sha256": "9737537e0d07ce16cc64b5fb29aff53f48261a2e8a4f441b2ca8aaa35eb0ec1e"
+    },
+    {
+      "path": "backend/app/risk/policy.py",
+      "bytes": 19692,
+      "sha256": "17b6658d1bc8cd9c55dba795661e3272387183f397258ee6a83ebf0749eb5f9f"
+    },
+    {
+      "path": "backend/app/orchestrators/url_pipeline.py",
+      "bytes": 22284,
+      "sha256": "c12a51045ced2c6b30e2633a3f201b41ecdf8d568b066ba8af54ba60ee53f73a"
+    },
+    {
+      "path": "backend/app/orchestrators/opportunity_pipeline.py",
+      "bytes": 23812,
+      "sha256": "91316b35f72056c6dbad9a0c1ec1c5b140b7bd845ceee4eadf251da82a2b8710"
+    },
+    {
+      "path": "backend/app/orchestrators/email_pipeline.py",
+      "bytes": 8645,
+      "sha256": "b7a83f0edb40bb627eaac74f4cc838169e924e81419af8966c97f7b7b8defa1e"
+    },
+    {
+      "path": "backend/app/services/document_analysis.py",
+      "bytes": 13745,
+      "sha256": "259728826b5e6619431134ddae86313da20a6ab875f0dc718387890593f42b52"
+    },
+    {
+      "path": "backend/tests/test_document_analysis.py",
+      "bytes": 14052,
+      "sha256": "ede59e1dc9651226d8575a2d0e36669e4fbe8ac52e43f9d9f89469e801aebe08"
+    },
+    {
+      "path": "backend/tests/test_phase6_coverage_and_metrics.py",
+      "bytes": 7721,
+      "sha256": "bd3ea436cc55858170b3f3b3454c1058dfbab2d2ba54129949ba089da41d5f1e"
+    },
+    {
+      "path": "extension/src/types/api.ts",
+      "bytes": 12153,
+      "sha256": "08af5001c614ece44dc928d1327bc575ecbfe7c1065e4de0f7a2939d2cc26a47"
+    },
+    {
+      "path": "evaluation/metrics.py",
+      "bytes": 4221,
+      "sha256": "8270340ec024178fd9db8ee23e323ac96d4319d28ec2b85c8428a35506e8dd2f"
+    },
+    {
+      "path": "evaluation/benchmark_runner.py",
+      "bytes": 52774,
+      "sha256": "5d9ef46dcf656eae562ce80c7fb05354b6b96c383aedaa18a301e0a71bfceebb"
+    },
+    {
+      "path": "evaluation/reports/phase6_baseline_summary.json",
+      "bytes": 11263,
+      "sha256": "37f8197567572f3427a4637b421d577a64150fff6103dbc34868c4faaee70726"
+    },
+    {
+      "path": "evaluation/reports/phase6_baseline_results.csv",
+      "bytes": 17217,
+      "sha256": "9d3209cd8b9930c2af292c360c8105e2a94fa6408fd8367c5b70ddd8cece511e"
+    },
+    {
+      "path": "evaluation/reports/phase6_baseline_stress.csv",
+      "bytes": 1252,
+      "sha256": "63e82002306c30961b9feb7aac8e7dcfb7864d96c96237c1dd4c186aaba270c3"
+    },
+    {
+      "path": "evaluation/reports/phase6_after_summary.json",
+      "bytes": 11207,
+      "sha256": "4d59842107e2f81ea9a35e38036c2f450b30e33f0c7fbc40ad7d152efce88b6e"
+    },
+    {
+      "path": "evaluation/reports/phase6_after_results.csv",
+      "bytes": 17841,
+      "sha256": "0a76982b4dac02ab228762bf0d610af7f0636d27c90fe1449f3ad1c75df010c5"
+    },
+    {
+      "path": "evaluation/reports/phase6_after_stress.csv",
+      "bytes": 1252,
+      "sha256": "63e82002306c30961b9feb7aac8e7dcfb7864d96c96237c1dd4c186aaba270c3"
+    }
+  ]
+}

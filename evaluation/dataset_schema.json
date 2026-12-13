@@ -1,0 +1,144 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://inksentry.local/schemas/evaluation_dataset.schema.json",
+  "title": "inkSentry Real-World Accuracy Evaluation Dataset",
+  "description": "Structured benchmark schema for evaluating inkSentry verdicts without inventing ground-truth samples.",
+  "type": "object",
+  "required": ["dataset_version", "created_at", "samples"],
+  "additionalProperties": false,
+  "properties": {
+    "dataset_version": {
+      "type": "string",
+      "pattern": "^[0-9]+\\.[0-9]+\\.[0-9]+$"
+    },
+    "created_at": {
+      "type": "string",
+      "format": "date-time"
+    },
+    "notes": {
+      "type": "string"
+    },
+    "samples": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/EvaluationSample"
+      }
+    }
+  },
+  "$defs": {
+    "InputCategory": {
+      "type": "string",
+      "enum": [
+        "genuine_job_listing",
+        "fake_job_listing",
+        "genuine_internship",
+        "paid_training_or_referral_program",
+        "recruitment_phishing_email",
+        "ordinary_email",
+        "phishing_url",
+        "legitimate_url",
+        "unverifiable_opportunity"
+      ]
+    },
+    "GroundTruthLabel": {
+      "type": "string",
+      "enum": [
+        "legitimate",
+        "suspicious_or_scam",
+        "malicious",
+        "paid_promotion_unverified",
+        "unverifiable"
+      ]
+    },
+    "ExpectedRiskStatus": {
+      "type": "string",
+      "enum": [
+        "KNOWN MALICIOUS",
+        "HIGH RISK / SUSPICIOUS",
+        "NEEDS VERIFICATION",
+        "NO KNOWN THREAT DETECTED",
+        "UNABLE TO VERIFY"
+      ]
+    },
+    "ErrorClassification": {
+      "type": "string",
+      "enum": [
+        "true_positive",
+        "true_negative",
+        "false_positive",
+        "false_negative",
+        "appropriate_caution_unverified",
+        "pending_evaluation"
+      ]
+    },
+    "EvaluationSample": {
+      "type": "object",
+      "required": [
+        "sample_id",
+        "input_category",
+        "ground_truth_label",
+        "evidence_supporting_label",
+        "expected_risk_status",
+        "actual_system_result",
+        "error_classification"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "sample_id": {
+          "type": "string",
+          "pattern": "^[A-Za-z0-9_-]{4,64}$"
+        },
+        "input_category": {
+          "$ref": "#/$defs/InputCategory"
+        },
+        "ground_truth_label": {
+          "$ref": "#/$defs/GroundTruthLabel"
+        },
+        "evidence_supporting_label": {
+          "type": "string",
+          "minLength": 10,
+          "description": "Verifiable independent evidence justifying ground_truth_label (sanitized of PII/secrets)."
+        },
+        "sanitized_input_ref": {
+          "type": "string",
+          "description": "Relative path or identifier of the PII-scrubbed test fixture payload."
+        },
+        "expected_risk_status": {
+          "$ref": "#/$defs/ExpectedRiskStatus"
+        },
+        "actual_system_result": {
+          "type": ["object", "null"],
+          "required": ["status", "checks_performed", "checks_not_performed"],
+          "additionalProperties": false,
+          "properties": {
+            "status": {
+              "$ref": "#/$defs/ExpectedRiskStatus"
+            },
+            "context_category": {
+              "type": "string"
+            },
+            "signal_codes": {
+              "type": "array",
+              "items": { "type": "string" }
+            },
+            "checks_performed": {
+              "type": "array",
+              "items": { "type": "string" }
+            },
+            "checks_not_performed": {
+              "type": "array",
+              "items": { "type": "string" }
+            },
+            "evaluated_at": {
+              "type": "string",
+              "format": "date-time"
+            }
+          }
+        },
+        "error_classification": {
+          "$ref": "#/$defs/ErrorClassification"
+        }
+      }
+    }
+  }
+}

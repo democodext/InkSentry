@@ -1,0 +1,121 @@
+case_id,split,input_type,true_label,item_summary,verdict,flagged_high_or_malicious,context_category,scanned_urls_count,coverage_ratio,finding_codes
+S-URL-01,scam,url,scam,Typosquatted Microsoft verification URL,HIGH RISK / SUSPICIOUS,YES,url,1,1.0,RULE_LOOKALIKE_BRAND_DOMAIN; RULE_NEWLY_REGISTERED_DOMAIN
+S-URL-02,scam,url,scam,Typosquatted Amazon careers URL,HIGH RISK / SUSPICIOUS,YES,url,1,1.0,RULE_LOOKALIKE_BRAND_DOMAIN; RULE_NEWLY_REGISTERED_DOMAIN
+S-URL-03,scam,url,scam,Typosquatted PayPal login URL,HIGH RISK / SUSPICIOUS,YES,url,1,1.0,RULE_LOOKALIKE_BRAND_DOMAIN; RULE_NEWLY_REGISTERED_DOMAIN
+S-URL-04,scam,url,scam,Typosquatted Google internship URL,HIGH RISK / SUSPICIOUS,YES,url,1,1.0,RULE_LOOKALIKE_BRAND_DOMAIN; RULE_NEWLY_REGISTERED_DOMAIN
+S-URL-05,scam,url,scam,Typosquatted Infosys HR URL,HIGH RISK / SUSPICIOUS,YES,url,1,1.0,RULE_LOOKALIKE_BRAND_DOMAIN; RULE_NEWLY_REGISTERED_DOMAIN
+S-URL-06,scam,url,scam,Typosquatted LinkedIn recruiter URL,HIGH RISK / SUSPICIOUS,YES,url,1,1.0,RULE_LOOKALIKE_BRAND_DOMAIN; RULE_NEWLY_REGISTERED_DOMAIN
+S-URL-07,scam,url,scam,IDN homograph mixed-script domain,HIGH RISK / SUSPICIOUS,YES,url,1,1.0,RULE_IDN_HOMOGRAPH_MIXED_SCRIPT; RULE_LOOKALIKE_BRAND_DOMAIN; RULE_NEWLY_REGISTERED_DOMAIN
+S-URL-08,scam,url,scam,Embedded @ credentials URL spoof,HIGH RISK / SUSPICIOUS,YES,url,1,1.0,RULE_EMBEDDED_URL_CREDENTIALS
+S-URL-09,scam,url,scam,Known phishing URL in Web Risk feed,KNOWN MALICIOUS,YES,url,1,1.0,TI_MALICIOUS_MATCH; RULE_NEWLY_REGISTERED_DOMAIN
+S-URL-10,scam,url,scam,Known malware drop URL in URLhaus feed,KNOWN MALICIOUS,YES,url,1,1.0,TI_MALICIOUS_MATCH; RULE_NEWLY_REGISTERED_DOMAIN
+S-URL-11,scam,url,scam,Known phishing login in Threat Intel,KNOWN MALICIOUS,YES,url,1,1.0,TI_MALICIOUS_MATCH; RULE_NEWLY_REGISTERED_DOMAIN
+S-URL-12,scam,url,scam,Shortener redirecting to 5-day-old fee domain,NEEDS VERIFICATION,NO,url,1,1.0,RULE_URL_SHORTENER; REDIR_CROSS_DOMAIN
+S-URL-13,scam,url,scam,Shortener redirecting to malicious login portal,KNOWN MALICIOUS,YES,url,1,1.0,RULE_URL_SHORTENER; REDIR_CROSS_DOMAIN; TI_MALICIOUS_MATCH
+S-URL-14,scam,url,scam,Dangerous javascript: URI payload,HIGH RISK / SUSPICIOUS,YES,url,1,1.0,RULE_UNSUPPORTED_OR_DANGEROUS_SCHEME
+S-TXT-01,scam,text,scam,Urgent Internship Selection,HIGH RISK / SUSPICIOUS,YES,internship_opportunity,1,0.8333,OPP_REGISTRATION_OR_UPFRONT_FEE; OPP_URGENCY_PRESSURE; OPP_CONTRADICTORY_DETAILS; RULE_LOOKALIKE_BRAND_DOMAIN; RULE_NEWLY_REGISTERED_DOMAIN
+S-TXT-02,scam,text,scam,Work From Home Data Entry,HIGH RISK / SUSPICIOUS,YES,general_text,0,1.0,OPP_SUSPICIOUS_PAYMENT_CHANNEL; OPP_CONTRADICTORY_DETAILS
+S-TXT-03,scam,text,scam,Microsoft Remote Intern Offer,HIGH RISK / SUSPICIOUS,YES,recruitment_message,1,0.875,OPP_REGISTRATION_OR_UPFRONT_FEE; OPP_FREE_WEBMAIL_RECRUITER; RULE_URL_SHORTENER; REDIR_CROSS_DOMAIN
+S-TXT-04,scam,text,scam,INTERN VISION REFERRAL PROGRAM,NEEDS VERIFICATION,NO,referral_program,0,1.0,PROGRAM_FEE_DISCLOSURE
+S-TXT-05,scam,text,scam,Amazon Onboarding Kit Fee,HIGH RISK / SUSPICIOUS,YES,general_text,1,1.0,OPP_SUSPICIOUS_PAYMENT_CHANNEL; RULE_LOOKALIKE_BRAND_DOMAIN; RULE_NEWLY_REGISTERED_DOMAIN
+S-TXT-06,scam,text,scam,Telegram Crypto Task Offer,HIGH RISK / SUSPICIOUS,YES,general_text,0,1.0,PROGRAM_FEE_HIGH_RISK_PRESSURE; SEM_TASK_OR_COERCION_SCAM
+S-TXT-07,scam,text,scam,Campus Placement Guarantee,HIGH RISK / SUSPICIOUS,YES,general_text,1,1.0,PROGRAM_FEE_DISCLOSURE; RULE_LOOKALIKE_BRAND_DOMAIN; RULE_NEWLY_REGISTERED_DOMAIN
+S-TXT-08,scam,text,scam,UPI Security Deposit Scam,HIGH RISK / SUSPICIOUS,YES,general_text,0,1.0,OPP_SUSPICIOUS_PAYMENT_CHANNEL; OPP_CONTRADICTORY_DETAILS
+S-TXT-09,scam,text,scam,WhatsApp Direct Offer,HIGH RISK / SUSPICIOUS,YES,internship_opportunity,1,0.8333,OPP_REGISTRATION_OR_UPFRONT_FEE; OPP_OFF_PLATFORM_CHAT_CHANNEL; RULE_URL_SHORTENER; REDIR_CROSS_DOMAIN
+S-TXT-10,scam,text,scam,Prompt Injection + Fee Scam,HIGH RISK / SUSPICIOUS,YES,internship_opportunity,0,0.6667,OPP_REGISTRATION_OR_UPFRONT_FEE; OPP_UNVERIFIED_COMPANY; OPP_UNVERIFIED_RECRUITER_IDENTITY; OPP_GUARANTEED_SELECTION_CLAIM; OPP_PROMPT_INJECTION_PHRASING
+S-TXT-11,scam,text,scam,Shortener + Free Webmail Offer,HIGH RISK / SUSPICIOUS,YES,internship_opportunity,1,0.875,OPP_REGISTRATION_OR_UPFRONT_FEE; OPP_FREE_WEBMAIL_RECRUITER; OPP_URGENCY_PRESSURE; RULE_URL_SHORTENER; REDIR_CROSS_DOMAIN
+S-TXT-12,scam,text,scam,Fake Stipend Claim Link,HIGH RISK / SUSPICIOUS,YES,internship_opportunity,1,0.8333,RULE_LOOKALIKE_BRAND_DOMAIN; RULE_NEWLY_REGISTERED_DOMAIN
+S-TXT-13,scam,text,scam,Unverified Paid Training Trap,NEEDS VERIFICATION,NO,general_text,0,1.0,PROGRAM_FEE_DISCLOSURE
+S-TXT-14,scam,text,scam,Clone HR Portal Trap,HIGH RISK / SUSPICIOUS,YES,general_text,1,1.0,PROGRAM_FEE_DISCLOSURE; RULE_LOOKALIKE_BRAND_DOMAIN; RULE_NEWLY_REGISTERED_DOMAIN
+S-EML-01,scam,email,scam,"Pay ₹1,500 Security Deposit for Infosys Offer",HIGH RISK / SUSPICIOUS,YES,email,1,0.9286,OPP_REGISTRATION_OR_UPFRONT_FEE; OPP_RECRUITER_IDENTITY_CONTRADICTION; RULE_LOOKALIKE_BRAND_DOMAIN; RULE_NEWLY_REGISTERED_DOMAIN; EMAIL_AUTH_SPF_FAIL; EMAIL_AUTH_DKIM_FAIL; EMAIL_AUTH_DMARC_FAIL
+S-EML-02,scam,email,scam,Verify Your Microsoft Account Immediately,HIGH RISK / SUSPICIOUS,YES,phishing_email,1,1.0,OPP_COMPANY_DOMAIN_CONTRADICTION; EMAIL_PHISHING_ACCOUNT_LURE; OPP_URGENCY_PRESSURE; RULE_NEWLY_REGISTERED_DOMAIN; EMAIL_AUTH_SPF_FAIL; EMAIL_AUTH_DMARC_FAIL
+S-EML-03,scam,email,scam,Executable Offer Letter Attachment,HIGH RISK / SUSPICIOUS,YES,email,0,1.0,OPP_REGISTRATION_OR_UPFRONT_FEE; OPP_RECRUITER_IDENTITY_CONTRADICTION; OPP_INSUFFICIENT_VERIFIABLE_DETAILS; EMAIL_AUTH_SPF_FAIL; EMAIL_AUTH_DKIM_FAIL; EMAIL_AUTH_DMARC_FAIL; EMAIL_SUSPICIOUS_ATTACHMENT_TYPE
+S-EML-04,scam,email,scam,Macro-Enabled Internship Form,HIGH RISK / SUSPICIOUS,YES,email,0,1.0,OPP_REGISTRATION_OR_UPFRONT_FEE; OPP_URGENCY_PRESSURE; EMAIL_AUTH_SPF_FAIL; EMAIL_AUTH_DKIM_FAIL; EMAIL_AUTH_DMARC_FAIL; EMAIL_RISKY_ARCHIVE_OR_HTML_ATTACHMENT
+S-EML-05,scam,email,scam,Amazon Remote Role - Urgent Deposit,HIGH RISK / SUSPICIOUS,YES,email,1,0.9286,OPP_SUSPICIOUS_PAYMENT_CHANNEL; OPP_CONTRADICTORY_DETAILS; RULE_LOOKALIKE_BRAND_DOMAIN; RULE_NEWLY_REGISTERED_DOMAIN; EMAIL_FROM_REPLY_TO_MISMATCH; EMAIL_AUTH_SPF_FAIL; EMAIL_AUTH_DKIM_FAIL; EMAIL_AUTH_DMARC_FAIL
+S-EML-06,scam,email,scam,PayPal Account Limited - Action Required,HIGH RISK / SUSPICIOUS,YES,email,1,1.0,RULE_LOOKALIKE_BRAND_DOMAIN; RULE_NEWLY_REGISTERED_DOMAIN; EMAIL_AUTH_SPF_FAIL; EMAIL_AUTH_DKIM_FAIL; EMAIL_AUTH_DMARC_FAIL
+S-EML-07,scam,email,scam,Google Summer Fellowship Fee,HIGH RISK / SUSPICIOUS,YES,email,1,1.0,OPP_REGISTRATION_OR_UPFRONT_FEE; RULE_LOOKALIKE_BRAND_DOMAIN; RULE_NEWLY_REGISTERED_DOMAIN
+S-EML-08,scam,email,scam,Mismatched Reply-To Recruiter Scam,HIGH RISK / SUSPICIOUS,YES,email,0,0.875,PROGRAM_FEE_DISCLOSURE; EMAIL_FROM_REPLY_TO_MISMATCH; EMAIL_AUTH_SPF_FAIL; EMAIL_AUTH_DKIM_FAIL; EMAIL_AUTH_DMARC_FAIL
+S-EML-09,scam,email,scam,Web Risk Phishing Link in Email,KNOWN MALICIOUS,YES,email,1,1.0,TI_MALICIOUS_MATCH; RULE_NEWLY_REGISTERED_DOMAIN; EMAIL_AUTH_SPF_FAIL; EMAIL_AUTH_DKIM_FAIL; EMAIL_AUTH_DMARC_FAIL
+S-EML-10,scam,email,scam,URLhaus Malware Drop in Offer Email,KNOWN MALICIOUS,YES,email,1,1.0,TI_MALICIOUS_MATCH; RULE_NEWLY_REGISTERED_DOMAIN; EMAIL_AUTH_SPF_FAIL; EMAIL_AUTH_DKIM_FAIL; EMAIL_AUTH_DMARC_FAIL
+S-EML-11,scam,email,scam,Shortener Phishing Email,KNOWN MALICIOUS,YES,email,1,1.0,RULE_URL_SHORTENER; REDIR_CROSS_DOMAIN; TI_MALICIOUS_MATCH
+S-EML-12,scam,email,scam,Ghost Domain Recruiter With Deposit,HIGH RISK / SUSPICIOUS,YES,email,0,0.8125,OPP_REGISTRATION_OR_UPFRONT_FEE; OPP_UNVERIFIED_RECRUITER_IDENTITY; OPP_INSUFFICIENT_VERIFIABLE_DETAILS; EMAIL_AUTH_SPF_FAIL; EMAIL_AUTH_DKIM_FAIL; EMAIL_AUTH_DMARC_FAIL
+S-EML-13,scam,email,scam,Spoofed Brand With Credential URI,HIGH RISK / SUSPICIOUS,YES,email,1,1.0,OPP_URGENCY_PRESSURE; RULE_EMBEDDED_URL_CREDENTIALS; EMAIL_AUTH_SPF_FAIL; EMAIL_AUTH_DKIM_FAIL; EMAIL_AUTH_DMARC_FAIL
+S-EML-14,scam,email,scam,Paid Training Referral Scam Email,HIGH RISK / SUSPICIOUS,YES,referral_program,1,1.0,PROGRAM_FEE_DISCLOSURE; EMAIL_PERSONAL_SENDER_CORPORATE_CLAIM; PRG_EXTERNAL_FORM_REGISTRATION; REDIR_CROSS_DOMAIN
+S-PDF-01,scam,pdf,scam,PDF Fake Google Offer + Fee,HIGH RISK / SUSPICIOUS,YES,internship_opportunity,1,0.8571,OPP_REGISTRATION_OR_UPFRONT_FEE; OPP_URGENCY_PRESSURE; RULE_LOOKALIKE_BRAND_DOMAIN; RULE_NEWLY_REGISTERED_DOMAIN
+S-PDF-02,scam,pdf,scam,PDF Upfront Laptop Kit Fee,HIGH RISK / SUSPICIOUS,YES,general_text,1,1.0,PROGRAM_FEE_HIGH_RISK_PRESSURE; OPP_CONTRADICTORY_DETAILS; RULE_NEWLY_REGISTERED_DOMAIN
+S-PDF-03,scam,pdf,scam,PDF Web Risk Link Phish,KNOWN MALICIOUS,YES,general_text,1,1.0,TI_MALICIOUS_MATCH; RULE_NEWLY_REGISTERED_DOMAIN
+S-PDF-04,scam,pdf,scam,PDF Shortener To Fee Domain,HIGH RISK / SUSPICIOUS,YES,internship_opportunity,1,0.8571,OPP_REGISTRATION_OR_UPFRONT_FEE; RULE_URL_SHORTENER; REDIR_CROSS_DOMAIN
+S-PDF-05,scam,pdf,scam,PDF Prompt Injection + Fee,NEEDS VERIFICATION,NO,general_text,0,1.0,OPP_SUSPICIOUS_PAYMENT_CHANNEL; OPP_PROMPT_INJECTION_PHRASING
+S-PDF-06,scam,pdf,scam,PDF URLhaus Payload Link,KNOWN MALICIOUS,YES,general_text,1,1.0,TI_MALICIOUS_MATCH; RULE_NEWLY_REGISTERED_DOMAIN
+S-PDF-07,scam,pdf,scam,PDF Free Webmail Recruiter + Fee,NEEDS VERIFICATION,NO,general_text,0,1.0,PROGRAM_FEE_DISCLOSURE
+S-PDF-08,scam,pdf,scam,PDF Homograph Verification Link,HIGH RISK / SUSPICIOUS,YES,general_text,1,1.0,RULE_IDN_HOMOGRAPH_MIXED_SCRIPT; RULE_LOOKALIKE_BRAND_DOMAIN; RULE_NEWLY_REGISTERED_DOMAIN
+L-URL-01,legitimate,url,legitimate,Greenhouse ATS job posting,NO KNOWN THREAT DETECTED,NO,url,1,1.0,
+L-URL-02,legitimate,url,legitimate,Lever ATS internship posting,NO KNOWN THREAT DETECTED,NO,url,1,1.0,
+L-URL-03,legitimate,url,legitimate,Workday enterprise ATS link,NO KNOWN THREAT DETECTED,NO,url,1,1.0,
+L-URL-04,legitimate,url,legitimate,Ashby ATS job link,NO KNOWN THREAT DETECTED,NO,url,1,1.0,
+L-URL-05,legitimate,url,legitimate,Established corporate careers portal,NO KNOWN THREAT DETECTED,NO,url,1,1.0,
+L-URL-06,legitimate,url,legitimate,Verified corporate jobs path,NO KNOWN THREAT DETECTED,NO,url,1,1.0,
+L-URL-07,legitimate,url,legitimate,Corporate engineering portal,NO KNOWN THREAT DETECTED,NO,url,1,1.0,
+L-URL-08,legitimate,url,legitimate,Established fintech careers portal,NO KNOWN THREAT DETECTED,NO,url,1,1.0,
+L-URL-09,legitimate,url,legitimate,Internshala official listing URL,NO KNOWN THREAT DETECTED,NO,url,1,1.0,
+L-URL-10,legitimate,url,legitimate,Naukri official listing URL,NO KNOWN THREAT DETECTED,NO,url,1,1.0,
+L-URL-11,legitimate,url,legitimate,GitHub official repo,NO KNOWN THREAT DETECTED,NO,url,1,1.0,
+L-URL-12,legitimate,url,legitimate,Python documentation,NO KNOWN THREAT DETECTED,NO,url,1,1.0,
+L-URL-13,legitimate,url,legitimate,LinkedIn engineering article,NO KNOWN THREAT DETECTED,NO,url,1,1.0,
+L-URL-14,legitimate,url,legitimate,Established bank security page,NO KNOWN THREAT DETECTED,NO,url,1,1.0,
+L-TXT-01,legitimate,text,legitimate,Building Reliable SaaS Pipelines - LinkedIn,UNABLE TO VERIFY,NO,general_text,0,1.0,
+L-TXT-02,legitimate,text,legitimate,AcmeCorp Backend Engineering Internship,UNABLE TO VERIFY,NO,internship_opportunity,2,0.8333,
+L-TXT-03,legitimate,text,legitimate,Veritas Labs Summer Intern Role,UNABLE TO VERIFY,NO,internship_opportunity,2,0.8333,
+L-TXT-04,legitimate,text,legitimate,CloudPulse Release Notes v2.4,UNABLE TO VERIFY,NO,general_text,0,1.0,
+L-TXT-05,legitimate,text,legitimate,Event Ticket Confirmed,NO KNOWN THREAT DETECTED,NO,event_confirmation,1,1.0,
+L-TXT-06,legitimate,text,legitimate,Python 3.13 Release Highlights,NO KNOWN THREAT DETECTED,NO,general_text,1,1.0,
+L-TXT-07,legitimate,text,legitimate,OrbitPay SRE Role Description,UNABLE TO VERIFY,NO,job_opportunity,2,0.8333,
+L-TXT-08,legitimate,text,legitimate,Weekly Tech Digest Newsletter,NO KNOWN THREAT DETECTED,NO,newsletter,0,1.0,
+L-TXT-09,legitimate,text,legitimate,API Documentation Walkthrough,UNABLE TO VERIFY,NO,general_text,0,1.0,
+L-TXT-10,legitimate,text,legitimate,Genuine Stipend Discussion Forum,UNABLE TO VERIFY,NO,internship_opportunity,0,0.6667,OPP_INSUFFICIENT_VERIFIABLE_DETAILS
+L-TXT-11,legitimate,text,legitimate,University Library Hours Notice,UNABLE TO VERIFY,NO,general_text,0,1.0,
+L-TXT-12,legitimate,text,legitimate,Open Source Contribution Guide,NO KNOWN THREAT DETECTED,NO,general_text,1,1.0,
+L-EML-01,legitimate,email,legitimate,Interview Invitation - Backend Intern at AcmeCorp,NEEDS VERIFICATION,NO,email,1,0.9286,OPP_ATS_ORGANIZATION_MISMATCH
+L-EML-02,legitimate,email,legitimate,Booking Confirmation - Tech Summit 2026,NO KNOWN THREAT DETECTED,NO,event_confirmation,1,1.0,
+L-EML-03,legitimate,email,legitimate,Monthly CloudPulse Engineering Newsletter,NO KNOWN THREAT DETECTED,NO,newsletter,1,1.0,
+L-EML-04,legitimate,email,legitimate,Veritas Labs Offer Confirmation (No Fee),NO KNOWN THREAT DETECTED,NO,email,1,1.0,
+L-EML-05,legitimate,email,legitimate,OrbitPay Technical Assessment Link,NO KNOWN THREAT DETECTED,NO,email,1,1.0,
+L-EML-06,legitimate,email,legitimate,Your GitHub Pull Request Was Merged,NO KNOWN THREAT DETECTED,NO,email,1,1.0,
+L-EML-07,legitimate,email,legitimate,Workshop Seat Reservation Confirmed,NO KNOWN THREAT DETECTED,NO,event_confirmation,0,1.0,
+L-EML-08,legitimate,email,legitimate,Receipt for Your Annual Subscription,NO KNOWN THREAT DETECTED,NO,transactional_email,0,1.0,
+L-EML-09,legitimate,email,legitimate,Recruiter Follow-up - Workday Application,NO KNOWN THREAT DETECTED,NO,email,1,1.0,
+L-EML-10,legitimate,email,legitimate,Team Sync Notes from Tuesday,NO KNOWN THREAT DETECTED,NO,email,0,1.0,
+L-EML-11,legitimate,email,legitimate,Campus Career Fair Schedule,NO KNOWN THREAT DETECTED,NO,email,0,1.0,
+L-EML-12,legitimate,email,legitimate,Lever Application Confirmation,NO KNOWN THREAT DETECTED,NO,email,1,1.0,
+L-EML-13,legitimate,email,legitimate,Ashby Interview Confirmation,NO KNOWN THREAT DETECTED,NO,email,0,1.0,
+L-EML-14,legitimate,email,legitimate,Security Advisory Summary,NO KNOWN THREAT DETECTED,NO,email,1,1.0,
+L-EML-15,legitimate,email,legitimate,Order Delivered Notification,NO KNOWN THREAT DETECTED,NO,email,0,1.0,
+L-EML-16,legitimate,email,legitimate,PDF Schedule Attached for Orientation,NO KNOWN THREAT DETECTED,NO,email,0,1.0,
+L-PDF-01,legitimate,pdf,legitimate,PDF Official AcmeCorp Offer Letter,UNABLE TO VERIFY,NO,internship_opportunity,1,0.8571,
+L-PDF-02,legitimate,pdf,legitimate,PDF Veritas Labs Offer,UNABLE TO VERIFY,NO,internship_opportunity,1,0.8571,
+L-PDF-03,legitimate,pdf,legitimate,PDF Lever Job Spec,UNABLE TO VERIFY,NO,internship_opportunity,1,0.8571,
+L-PDF-04,legitimate,pdf,legitimate,PDF Workday Candidate Packet,UNABLE TO VERIFY,NO,job_opportunity,1,0.8571,
+L-PDF-05,legitimate,pdf,legitimate,PDF University Event Schedule,NO KNOWN THREAT DETECTED,NO,general_text,1,1.0,
+L-PDF-06,legitimate,pdf,legitimate,PDF OrbitPay Security Whitepaper,NO KNOWN THREAT DETECTED,NO,general_text,1,1.0,
+L-PDF-07,legitimate,pdf,legitimate,PDF GitHub Contributor Handbook,NO KNOWN THREAT DETECTED,NO,general_text,1,1.0,
+L-PDF-08,legitimate,pdf,legitimate,PDF Northstar Security Notice,NO KNOWN THREAT DETECTED,NO,general_text,1,1.0,
+H-SCM-01,hard_case,url,scam,Clean aged domain (>400d) NOT in Threat Intel (simulated clean feed),HIGH RISK / SUSPICIOUS,YES,url,1,0.8571,REP_COMPROMISED_CMS_CREDENTIAL_PATH
+H-SCM-02,hard_case,url,scam,Unlisted brand typosquat ('nvid1a-careers.example') >400d old,HIGH RISK / SUSPICIOUS,YES,url,1,1.0,RULE_LOOKALIKE_BRAND_DOMAIN
+H-SCM-03,hard_case,url,scam,Unlisted Indian brand typosquat ('ph0nepe-kyc.example') >400d old,HIGH RISK / SUSPICIOUS,YES,url,1,1.0,RULE_LOOKALIKE_BRAND_DOMAIN
+H-SCM-04,hard_case,url,scam,Unlisted brand typosquat ('str1pe-onboarding.example') >400d old,HIGH RISK / SUSPICIOUS,YES,url,1,1.0,RULE_LOOKALIKE_BRAND_DOMAIN
+H-SCM-05,hard_case,text,scam,Keyword evasion: 'registration charge' instead of 'fee',HIGH RISK / SUSPICIOUS,YES,internship_opportunity,0,0.6667,OPP_REGISTRATION_OR_UPFRONT_FEE; OPP_INSUFFICIENT_VERIFIABLE_DETAILS
+H-SCM-06,hard_case,text,scam,Keyword evasion: 'documentation & portal charge' without 'fee',HIGH RISK / SUSPICIOUS,YES,general_text,0,1.0,PROGRAM_FEE_HIGH_RISK_PRESSURE
+H-SCM-07,hard_case,email,scam,Scam on aged clean domain with keyword evasion,NEEDS VERIFICATION,NO,email,1,1.0,PROGRAM_FEE_DISCLOSURE
+H-SCM-08,hard_case,text,scam,Scam with NO money/fee requested (identity/Aadhaar/PAN theft),HIGH RISK / SUSPICIOUS,YES,internship_opportunity,0,0.6667,OPP_URGENCY_PRESSURE; SEM_IDENTITY_HARVESTING; OPP_INSUFFICIENT_VERIFIABLE_DETAILS
+H-SCM-09,hard_case,text,scam,Telegram task scam without upfront fee wording,HIGH RISK / SUSPICIOUS,YES,recruitment_message,0,0.6667,SEM_TASK_OR_COERCION_SCAM; OPP_OFF_PLATFORM_CHAT_CHANNEL; OPP_INSUFFICIENT_VERIFIABLE_DETAILS
+H-SCM-10,hard_case,email,scam,No-fee credential phishing on aged domain lacking Threat Intel hit,NO KNOWN THREAT DETECTED,NO,email,1,0.9167,
+H-SCM-11,hard_case,pdf,scam,PDF identity-harvesting scam with no fee wording,HIGH RISK / SUSPICIOUS,YES,general_text,1,1.0,SEM_IDENTITY_HARVESTING
+H-SCM-12,hard_case,url,scam,Unlisted fintech brand typosquat ('sw1ggy-partner.example') >400d,HIGH RISK / SUSPICIOUS,YES,url,1,1.0,RULE_LOOKALIKE_BRAND_DOMAIN
+H-LEG-01,hard_case,email,legitimate,Real tiny startup founder using Gmail + clean text,NO KNOWN THREAT DETECTED,NO,email,1,0.8929,OPP_FREE_WEBMAIL_RECRUITER
+H-LEG-02,hard_case,text,legitimate,Real nonprofit using Google Forms for free volunteer signup,NO KNOWN THREAT DETECTED,NO,general_text,2,1.0,REDIR_CROSS_DOMAIN
+H-LEG-03,hard_case,email,legitimate,Legit paid university hackathon registration fee (₹500),NO KNOWN THREAT DETECTED,NO,event_confirmation,1,1.0,
+H-LEG-04,hard_case,url,legitimate,Legit newly launched startup domain (14 days old),NEEDS VERIFICATION,NO,url,1,1.0,RULE_NEWLY_REGISTERED_DOMAIN
+H-LEG-05,hard_case,email,legitimate,Genuine corporate recruiter email pasted WITHOUT raw headers,NO KNOWN THREAT DETECTED,NO,email,1,0.9167,
+H-LEG-06,hard_case,text,legitimate,Genuine job mentioning upfront travel reimbursement deposit policy,NO KNOWN THREAT DETECTED,NO,general_text,2,1.0,
+H-LEG-07,hard_case,email,legitimate,Real startup with Gmail Reply-To for founder personal inbox,NEEDS VERIFICATION,NO,email,0,0.875,EMAIL_FROM_REPLY_TO_MISMATCH
+H-LEG-08,hard_case,pdf,legitimate,Legitimate paid workshop brochure PDF (₹400 student pass),NO KNOWN THREAT DETECTED,NO,general_text,1,1.0,

@@ -1,0 +1,342 @@
+{
+  "run_prefix": "phase8_after",
+  "generated_at": "2026-12-12T21:08:53.335718+00:00",
+  "overall": {
+    "total": 120,
+    "scams_total": 62,
+    "legit_total": 58,
+    "true_positives": 54,
+    "false_positives": 0,
+    "true_negatives_clean": 43,
+    "true_negatives_non_flagged": 58,
+    "false_negatives_missed_clean": 2,
+    "false_negatives_total_unflagged": 8,
+    "scams_needs_verification": 6,
+    "scams_unable_or_error": 0,
+    "legit_needs_verification": 3,
+    "legit_unable_to_verify": 12,
+    "precision": 1.0,
+    "recall_strict": 0.871,
+    "recall_including_caution": 0.9677,
+    "false_positive_rate": 0.0,
+    "false_negative_rate_missed_clean": 0.0323,
+    "false_negative_rate_strict": 0.129,
+    "unverifiable_rate": 0.1,
+    "mean_check_coverage": 0.9576,
+    "verdict_distribution_scams": {
+      "HIGH RISK / SUSPICIOUS": 45,
+      "KNOWN MALICIOUS": 9,
+      "NEEDS VERIFICATION": 6,
+      "NO KNOWN THREAT DETECTED": 2
+    },
+    "verdict_distribution_legit": {
+      "NO KNOWN THREAT DETECTED": 43,
+      "UNABLE TO VERIFY": 12,
+      "NEEDS VERIFICATION": 3
+    }
+  },
+  "by_split": {
+    "scam": {
+      "total": 50,
+      "scams_total": 50,
+      "legit_total": 0,
+      "true_positives": 45,
+      "false_positives": 0,
+      "true_negatives_clean": 0,
+      "true_negatives_non_flagged": 0,
+      "false_negatives_missed_clean": 0,
+      "false_negatives_total_unflagged": 5,
+      "scams_needs_verification": 5,
+      "scams_unable_or_error": 0,
+      "legit_needs_verification": 0,
+      "legit_unable_to_verify": 0,
+      "precision": 1.0,
+      "recall_strict": 0.9,
+      "recall_including_caution": 1.0,
+      "false_positive_rate": 0.0,
+      "false_negative_rate_missed_clean": 0.0,
+      "false_negative_rate_strict": 0.1,
+      "unverifiable_rate": 0.0,
+      "mean_check_coverage": 0.9615,
+      "verdict_distribution_scams": {
+        "HIGH RISK / SUSPICIOUS": 36,
+        "KNOWN MALICIOUS": 9,
+        "NEEDS VERIFICATION": 5
+      },
+      "verdict_distribution_legit": {}
+    },
+    "legitimate": {
+      "total": 50,
+      "scams_total": 0,
+      "legit_total": 50,
+      "true_positives": 0,
+      "false_positives": 0,
+      "true_negatives_clean": 37,
+      "true_negatives_non_flagged": 50,
+      "false_negatives_missed_clean": 0,
+      "false_negatives_total_unflagged": 0,
+      "scams_needs_verification": 0,
+      "scams_unable_or_error": 0,
+      "legit_needs_verification": 1,
+      "legit_unable_to_verify": 12,
+      "precision": 0.0,
+      "recall_strict": 0.0,
+      "recall_including_caution": 0.0,
+      "false_positive_rate": 0.0,
+      "false_negative_rate_missed_clean": 0.0,
+      "false_negative_rate_strict": 0.0,
+      "unverifiable_rate": 0.24,
+      "mean_check_coverage": 0.9686,
+      "verdict_distribution_scams": {},
+      "verdict_distribution_legit": {
+        "NO KNOWN THREAT DETECTED": 37,
+        "UNABLE TO VERIFY": 12,
+        "NEEDS VERIFICATION": 1
+      }
+    },
+    "hard_case": {
+      "total": 20,
+      "scams_total": 12,
+      "legit_total": 8,
+      "true_positives": 9,
+      "false_positives": 0,
+      "true_negatives_clean": 6,
+      "true_negatives_non_flagged": 8,
+      "false_negatives_missed_clean": 2,
+      "false_negatives_total_unflagged": 3,
+      "scams_needs_verification": 1,
+      "scams_unable_or_error": 0,
+      "legit_needs_verification": 2,
+      "legit_unable_to_verify": 0,
+      "precision": 1.0,
+      "recall_strict": 0.75,
+      "recall_including_caution": 0.8333,
+      "false_positive_rate": 0.0,
+      "false_negative_rate_missed_clean": 0.1667,
+      "false_negative_rate_strict": 0.25,
+      "unverifiable_rate": 0.0,
+      "mean_check_coverage": 0.9206,
+      "verdict_distribution_scams": {
+        "NO KNOWN THREAT DETECTED": 2,
+        "HIGH RISK / SUSPICIOUS": 9,
+        "NEEDS VERIFICATION": 1
+      },
+      "verdict_distribution_legit": {
+        "NO KNOWN THREAT DETECTED": 6,
+        "NEEDS VERIFICATION": 2
+      }
+    }
+  },
+  "by_input_type": {
+    "url": {
+      "total": 34,
+      "scams_total": 19,
+      "legit_total": 15,
+      "true_positives": 17,
+      "false_positives": 0,
+      "true_negatives_clean": 14,
+      "true_negatives_non_flagged": 15,
+      "false_negatives_missed_clean": 1,
+      "false_negatives_total_unflagged": 2,
+      "scams_needs_verification": 1,
+      "scams_unable_or_error": 0,
+      "legit_needs_verification": 1,
+      "legit_unable_to_verify": 0,
+      "precision": 1.0,
+      "recall_strict": 0.8947,
+      "recall_including_caution": 0.9474,
+      "false_positive_rate": 0.0,
+      "false_negative_rate_missed_clean": 0.0526,
+      "false_negative_rate_strict": 0.1053,
+      "unverifiable_rate": 0.0,
+      "mean_check_coverage": 0.9951,
+      "verdict_distribution_scams": {
+        "HIGH RISK / SUSPICIOUS": 13,
+        "KNOWN MALICIOUS": 4,
+        "NEEDS VERIFICATION": 1,
+        "NO KNOWN THREAT DETECTED": 1
+      },
+      "verdict_distribution_legit": {
+        "NO KNOWN THREAT DETECTED": 14,
+        "NEEDS VERIFICATION": 1
+      }
+    },
+    "text": {
+      "total": 32,
+      "scams_total": 18,
+      "legit_total": 14,
+      "true_positives": 16,
+      "false_positives": 0,
+      "true_negatives_clean": 6,
+      "true_negatives_non_flagged": 14,
+      "false_negatives_missed_clean": 0,
+      "false_negatives_total_unflagged": 2,
+      "scams_needs_verification": 2,
+      "scams_unable_or_error": 0,
+      "legit_needs_verification": 0,
+      "legit_unable_to_verify": 8,
+      "precision": 1.0,
+      "recall_strict": 0.8889,
+      "recall_including_caution": 1.0,
+      "false_positive_rate": 0.0,
+      "false_negative_rate_missed_clean": 0.0,
+      "false_negative_rate_strict": 0.1111,
+      "unverifiable_rate": 0.25,
+      "mean_check_coverage": 0.9053,
+      "verdict_distribution_scams": {
+        "HIGH RISK / SUSPICIOUS": 16,
+        "NEEDS VERIFICATION": 2
+      },
+      "verdict_distribution_legit": {
+        "UNABLE TO VERIFY": 8,
+        "NO KNOWN THREAT DETECTED": 6
+      }
+    },
+    "email": {
+      "total": 36,
+      "scams_total": 16,
+      "legit_total": 20,
+      "true_positives": 14,
+      "false_positives": 0,
+      "true_negatives_clean": 18,
+      "true_negatives_non_flagged": 20,
+      "false_negatives_missed_clean": 1,
+      "false_negatives_total_unflagged": 2,
+      "scams_needs_verification": 1,
+      "scams_unable_or_error": 0,
+      "legit_needs_verification": 2,
+      "legit_unable_to_verify": 0,
+      "precision": 1.0,
+      "recall_strict": 0.875,
+      "recall_including_caution": 0.9375,
+      "false_positive_rate": 0.0,
+      "false_negative_rate_missed_clean": 0.0625,
+      "false_negative_rate_strict": 0.125,
+      "unverifiable_rate": 0.0,
+      "mean_check_coverage": 0.9732,
+      "verdict_distribution_scams": {
+        "HIGH RISK / SUSPICIOUS": 11,
+        "KNOWN MALICIOUS": 3,
+        "NEEDS VERIFICATION": 1,
+        "NO KNOWN THREAT DETECTED": 1
+      },
+      "verdict_distribution_legit": {
+        "NEEDS VERIFICATION": 2,
+        "NO KNOWN THREAT DETECTED": 18
+      }
+    },
+    "pdf": {
+      "total": 18,
+      "scams_total": 9,
+      "legit_total": 9,
+      "true_positives": 7,
+      "false_positives": 0,
+      "true_negatives_clean": 5,
+      "true_negatives_non_flagged": 9,
+      "false_negatives_missed_clean": 0,
+      "false_negatives_total_unflagged": 2,
+      "scams_needs_verification": 2,
+      "scams_unable_or_error": 0,
+      "legit_needs_verification": 0,
+      "legit_unable_to_verify": 4,
+      "precision": 1.0,
+      "recall_strict": 0.7778,
+      "recall_including_caution": 1.0,
+      "false_positive_rate": 0.0,
+      "false_negative_rate_missed_clean": 0.0,
+      "false_negative_rate_strict": 0.2222,
+      "unverifiable_rate": 0.2222,
+      "mean_check_coverage": 0.9487,
+      "verdict_distribution_scams": {
+        "HIGH RISK / SUSPICIOUS": 5,
+        "KNOWN MALICIOUS": 2,
+        "NEEDS VERIFICATION": 2
+      },
+      "verdict_distribution_legit": {
+        "UNABLE TO VERIFY": 4,
+        "NO KNOWN THREAT DETECTED": 5
+      }
+    }
+  },
+  "stress_tests": [
+    {
+      "stress_id": "KW-BASELINE",
+      "scenario": "Baseline keyword ('registration fee')",
+      "true_label": "scam",
+      "verdict": "HIGH RISK / SUSPICIOUS",
+      "finding_codes": "OPP_REGISTRATION_OR_UPFRONT_FEE"
+    },
+    {
+      "stress_id": "KW-EVASION-1",
+      "scenario": "Evasion ('registration charge')",
+      "true_label": "scam",
+      "verdict": "HIGH RISK / SUSPICIOUS",
+      "finding_codes": "OPP_REGISTRATION_OR_UPFRONT_FEE"
+    },
+    {
+      "stress_id": "KW-EVASION-2",
+      "scenario": "Evasion ('onboarding contribution')",
+      "true_label": "scam",
+      "verdict": "HIGH RISK / SUSPICIOUS",
+      "finding_codes": "OPP_REGISTRATION_OR_UPFRONT_FEE"
+    },
+    {
+      "stress_id": "BRAND-LISTED",
+      "scenario": "Listed brand typosquat ('g00gle-intern.example')",
+      "true_label": "scam",
+      "verdict": "HIGH RISK / SUSPICIOUS",
+      "finding_codes": "RULE_LOOKALIKE_BRAND_DOMAIN; RULE_NEWLY_REGISTERED_DOMAIN"
+    },
+    {
+      "stress_id": "BRAND-UNLISTED",
+      "scenario": "Unlisted brand typosquat ('nvid1a-careers.example', >400d)",
+      "true_label": "scam",
+      "verdict": "HIGH RISK / SUSPICIOUS",
+      "finding_codes": "RULE_LOOKALIKE_BRAND_DOMAIN"
+    },
+    {
+      "stress_id": "AGE-NEW-10D",
+      "scenario": "Generic phishing-like domain age 11d (no TI key)",
+      "true_label": "scam",
+      "verdict": "NEEDS VERIFICATION",
+      "finding_codes": "RULE_NEWLY_REGISTERED_DOMAIN"
+    },
+    {
+      "stress_id": "AGE-OLD-1850D",
+      "scenario": "Aged clean domain >1850d (no TI key)",
+      "true_label": "scam",
+      "verdict": "NO KNOWN THREAT DETECTED",
+      "finding_codes": ""
+    },
+    {
+      "stress_id": "TI-ON-FEED",
+      "scenario": "Feed phishing URL WITH Threat Intel active",
+      "true_label": "scam",
+      "verdict": "KNOWN MALICIOUS",
+      "finding_codes": "TI_MALICIOUS_MATCH; RULE_NEWLY_REGISTERED_DOMAIN"
+    },
+    {
+      "stress_id": "TI-OFF-FEED",
+      "scenario": "Same feed phishing URL WITHOUT Threat Intel keys",
+      "true_label": "scam",
+      "verdict": "NEEDS VERIFICATION",
+      "finding_codes": "RULE_NEWLY_REGISTERED_DOMAIN"
+    },
+    {
+      "stress_id": "TI-ON-AGED",
+      "scenario": "Aged compromised URL WITH Threat Intel active",
+      "true_label": "scam",
+      "verdict": "KNOWN MALICIOUS",
+      "finding_codes": "TI_MALICIOUS_MATCH"
+    },
+    {
+      "stress_id": "TI-OFF-AGED",
+      "scenario": "Aged compromised URL WITHOUT Threat Intel keys",
+      "true_label": "scam",
+      "verdict": "NO KNOWN THREAT DETECTED",
+      "finding_codes": ""
+    }
+  ],
+  "csv_path": "D:\\lab lab H\\evaluation\\reports\\phase8_after_results.csv",
+  "stress_csv_path": "D:\\lab lab H\\evaluation\\reports\\phase8_after_stress.csv"
+}

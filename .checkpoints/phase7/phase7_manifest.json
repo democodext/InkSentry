@@ -1,0 +1,97 @@
+{
+  "checkpoint": "phase7_complete",
+  "created_at": "2026-12-12T20:56:35.111439+00:00",
+  "verified_tests": {
+    "backend_pytest": "192 passed in 26.91s",
+    "extension_typecheck": "passed (0 errors)",
+    "extension_vitest": "40 passed across 4 files",
+    "extension_build": "passed"
+  },
+  "files": [
+    {
+      "path": "backend/app/schemas/responses.py",
+      "bytes": 22964,
+      "sha256": "644e95709d966fd359e1f6d762d7027bc7a00b4767de7b88ddd9487184a1ef7f"
+    },
+    {
+      "path": "backend/app/schemas/ai_contracts.py",
+      "bytes": 1934,
+      "sha256": "8310386cdfcd25ae7894f59b440c50a5ef520d68a0e930003bcf91ffad84de8c"
+    },
+    {
+      "path": "backend/app/adapters/ai/gemini_adapter.py",
+      "bytes": 5591,
+      "sha256": "40f128b45cf6d0dc7a7919417dc25a958911ffdc2798939cbc18073ddcdd5191"
+    },
+    {
+      "path": "backend/app/adapters/ai/openai_adapter.py",
+      "bytes": 5611,
+      "sha256": "65556337b206dd720367570fc2e5cf170f641aac093d436f4bdc3f6aa254d4f1"
+    },
+    {
+      "path": "backend/app/extraction/financial_extractor.py",
+      "bytes": 31530,
+      "sha256": "6c6a2e5122627bfcb78045ccb9d6d0687135012067f77f007d88eb8a84cca77f"
+    },
+    {
+      "path": "backend/app/extraction/semantic_fraud.py",
+      "bytes": 29402,
+      "sha256": "d1697b9637f45890dcd91972c49f204aee060a00f857c10f5b732e05eb4bf985"
+    },
+    {
+      "path": "backend/app/classification/context_classifier.py",
+      "bytes": 26474,
+      "sha256": "c981449bd30a9f799f64c63ad944ff9f43f9611063778f90a9ca0400da62a2f9"
+    },
+    {
+      "path": "backend/app/extraction/opportunity_extractor.py",
+      "bytes": 45503,
+      "sha256": "ac230fc587ce41794a654a81951890a8a45de546f4967c83d01fc72ac6cfbca9"
+    },
+    {
+      "path": "backend/app/opportunity_intel/signal_engine.py",
+      "bytes": 43995,
+      "sha256": "f972a738db182bc40ce9929dd8e7c66bbb3473e8706c515c5a48098fc5e734d5"
+    },
+    {
+      "path": "backend/tests/test_phase7_semantic_fraud.py",
+      "bytes": 14771,
+      "sha256": "05f7aae2cf516baa806e517e498ce48e338d2cf3b727f97242df1de5f3f4a20f"
+    },
+    {
+      "path": "extension/src/types/api.ts",
+      "bytes": 14145,
+      "sha256": "fa58eef601c4544b9ce749463104bdca0f5bf1dd16eb2a2e4fff02364e5d2782"
+    },
+    {
+      "path": "extension/src/popup/components/evidence-helpers.ts",
+      "bytes": 15415,
+      "sha256": "8849e40c05e34eede7140b228dd00acff780b273a593f5383b68a3b165dee15e"
+    },
+    {
+      "path": "evaluation/heldout_phase7.py",
+      "bytes": 20525,
+      "sha256": "3b2bb7eaa1e32d55e7cc613c08d5c34994cc4d09c6cfc9fe73f9a0a5f72204d2"
+    },
+    {
+      "path": "evaluation/reports/phase7_after_summary.json",
+      "bytes": 11106,
+      "sha256": "9ab2c483c50424222e2a3b91e90e2a5856a9b35e29b33a0def09e172a19be450"
+    },
+    {
+      "path": "evaluation/reports/phase7_after_results.csv",
+      "bytes": 18286,
+      "sha256": "9df78d0ae50a171cb0eae42f2f6aee98945e57f49fdb69c030511b171aec34a5"
+    },
+    {
+      "path": "evaluation/reports/phase7_heldout_summary.json",
+      "bytes": 22409,
+      "sha256": "b616c732f9c43586f08bd6e2dd9fbd63fc53f6c05152e4bb4228c10246d45526"
+    },
+    {
+      "path": "evaluation/reports/phase7_heldout_results.csv",
+      "bytes": 4293,
+      "sha256": "dc7e7d08bc89d879aae42b8097da9bf10e2da3b0fe79807efe0bb76eff5ffe96"
+    }
+  ]
+}

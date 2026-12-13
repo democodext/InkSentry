@@ -1,0 +1,23 @@
+# Example Caddy reverse proxy for single-instance inkSentry hosted beta
+# Replace api.example.com with your real domain. Caddy provisions Let's Encrypt TLS automatically.
+
+api.example.com {
+    encode zstd gzip
+
+    # Block any accidental database or environment file path access
+    @blocked path_regexp \.(db|db-wal|db-shm|sqlite|sqlite3|env)$
+    respond @blocked 404
+
+    request_body {
+        max_size 6MB
+    }
+
+    reverse_proxy 127.0.0.1:8000 {
+        header_up X-Forwarded-For {remote_host}
+        header_up X-Forwarded-Proto {scheme}
+        transport http {
+            dial_timeout 5s
+            response_header_timeout 30s
+        }
+    }
+}

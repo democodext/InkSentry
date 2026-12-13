@@ -1,0 +1,30 @@
+# Single-instance production container for inkSentry closed beta.
+# Runs strictly as a non-root user with --workers 1 (required for SQLite WAL + in-memory rate limiters).
+FROM python:3.12-slim
+
+ENV PYTHONDONTWRITEBYTECODE=1 \
+    PYTHONUNBUFFERED=1 \
+    INKSENTRY_HOST=0.0.0.0 \
+    INKSENTRY_PORT=8000 \
+    INKSENTRY_SQLITE_PATH=/var/lib/inksentry/inksentry_meta.db
+
+WORKDIR /app
+
+RUN groupadd --system inksentry && useradd --system --gid inksentry --create-home inksentry \
+    && mkdir -p /var/lib/inksentry && chown -R inksentry:inksentry /var/lib/inksentry
+
+COPY requirements.txt ./
+RUN pip install --no-cache-dir -r requirements.txt
+
+COPY app ./app
+
+RUN chown -R inksentry:inksentry /app
+USER inksentry
+
+VOLUME ["/var/lib/inksentry"]
+EXPOSE 8000
+
+HEALTHCHECK --interval=30s --timeout=5s --start-period=10s --retries=3 \
+    CMD python -c "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/api/v1/ready', timeout=3)"
+
+CMD ["uvicorn", "app.main:app", "--host", "0.0.0.0", "--port", "8000", "--workers", "1"]

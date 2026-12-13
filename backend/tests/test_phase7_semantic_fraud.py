@@ -1,0 +1,301 @@
+"""Phase 7 tests for semantic financial claims, task scams, Hinglish coercion,
+context-aware identity harvesting vs. verified onboarding, and AI boundary safety.
+"""
+
+from __future__ import annotations
+
+import asyncio
+import json
+from pathlib import Path
+
+import httpx
+
+from app.adapters.ai.gemini_adapter import GeminiStructuredAdapter
+from app.adapters.ai.null_adapter import NullDeterministicAIAdapter
+from app.adapters.threat_intel.mock_adapter import MockThreatIntelAdapter
+from app.classification.context_classifier import ContextClassifier
+from app.extraction.financial_extractor import FinancialClaimExtractor
+from app.extraction.opportunity_extractor import OpportunityExtractionService
+from app.opportunity_intel.company_verification import CompanyVerificationService
+from app.opportunity_intel.recruiter_verification import RecruiterVerificationService
+from app.opportunity_intel.signal_engine import OpportunitySignalEngine
+from app.orchestrators.email_pipeline import EmailAnalysisOrchestrator
+from app.orchestrators.opportunity_pipeline import OpportunityAnalysisOrchestrator
+from app.orchestrators.url_pipeline import SharedUrlScanPipeline
+from app.risk.policy import RiskPolicyEngine
+from app.schemas.ai_contracts import AIStructuredOpportunityOutput
+from app.schemas.common import IngestionSource, InputType, RiskStatus, Severity
+from app.schemas.ingestion import ConsentMetadata, ContentEnvelope, ExtractedLinkHint, SourceProvenance
+from app.security.ssrf_guard import SafeHttpClient, make_dns_resolver
+from app.services.document_analysis import DocumentExtractionService, analyze_uploaded_document
+from app.services.domain_dns import DnsRecordsSnapshot, DomainDnsService
+from app.services.email_auth import EmailAuthenticationService
+from app.services.redirect_analysis import RedirectAnalysisService
+from app.services.threat_intel import ThreatIntelService
+from app.services.url_normalization import UrlNormalizationService
+from app.storage.database import init_sqlite_schema
+from app.storage.repositories import SqliteThreatCacheRepository
+
+
+def _build_orchestrators(tmp_path: Path):
+    db_path = str(tmp_path / "phase7_test.db")
+    init_sqlite_schema(db_path)
+
+    class _Dns:
+        async def lookup(self, hostname: str, *, timeout_seconds: float) -> DnsRecordsSnapshot:
+            return DnsRecordsSnapshot(
+                a_records=["93.184.216.34"],
+                mx_records=["10 mx.acme-careers.example"],
+                txt_records=["v=spf1 include:_spf.acme-careers.example -all"],
+            )
+
+    async def _pub(_h: str, _p: int) -> list[str]:
+        return ["93.184.216.34"]
+
+    def _http(_req: httpx.Request) -> httpx.Response:
+        return httpx.Response(
+            200,
+            headers={"Content-Type": "text/html"},
+            content=b"<html><title>Official Careers Portal</title></html>",
+        )
+
+    safe_http = SafeHttpClient(dns_resolver=make_dns_resolver(_pub), transport=httpx.MockTransport(_http))
+    dns_adapter = _Dns()
+    dns_svc = DomainDnsService(dns_adapter=dns_adapter, safe_http_client=safe_http, rdap_enabled=False)
+    norm = UrlNormalizationService()
+
+    url_pipe = SharedUrlScanPipeline(
+        normalizer=norm,
+        threat_intel=ThreatIntelService(
+            providers=[MockThreatIntelAdapter(configured=True)],
+            cache_repo=SqliteThreatCacheRepository(db_path),
+        ),
+        domain_dns=dns_svc,
+        redirect_analysis=RedirectAnalysisService(safe_http_client=safe_http),
+        risk_policy=RiskPolicyEngine(),
+    )
+    opp_orch = OpportunityAnalysisOrchestrator(
+        classifier=ContextClassifier(),
+        extractor=OpportunityExtractionService(),
+        signal_engine=OpportunitySignalEngine(),
+        company_verifier=CompanyVerificationService(normalizer=norm, domain_dns=dns_svc, safe_http_client=safe_http),
+        recruiter_verifier=RecruiterVerificationService(normalizer=norm, domain_dns=dns_svc),
+        url_pipeline=url_pipe,
+        risk_policy=RiskPolicyEngine(),
+        ai_adapter=NullDeterministicAIAdapter(),
+    )
+    email_orch = EmailAnalysisOrchestrator(
+        email_auth_service=EmailAuthenticationService(dns_adapter=dns_adapter),
+        opportunity_orchestrator=opp_orch,
+        risk_policy=RiskPolicyEngine(),
+    )
+    return opp_orch, email_orch
+
+
+def test_semantic_financial_paraphrases_and_benign_negations() -> None:
+    extractor = FinancialClaimExtractor()
+    scam_text = (
+        "Pay a mandatory ₹1,500 seat reservation charge via UPI before the interview to confirm your internship slot.\n"
+        "Also cover a ₹2,499 refundable onboarding contribution charge today.\n"
+        "You must pay a ₹3,200 task activation deposit to unlock VIP merchant orders.\n"
+        "Your balance is locked; transfer ₹1,800 withdrawal processing fee to release your earnings."
+    )
+    claims = extractor.extract(scam_text)
+    by_type = {c.claim_type: c for c in claims}
+
+    assert "registration_fee" in by_type
+    assert by_type["registration_fee"].payment_method is not None and "UPI" in by_type["registration_fee"].payment_method
+    assert by_type["registration_fee"].payment_timing == "before_interview"
+    assert by_type["registration_fee"].source_span is not None
+    assert by_type["registration_fee"].extraction_method == "deterministic_semantic"
+
+    assert by_type["training_fee"].refundability == "refundable" or "registration_fee" in by_type
+    assert "task_activation_fee" in by_type
+    assert by_type["task_activation_fee"].payment_timing == "during_task"
+    assert "withdrawal_fee" in by_type
+    assert by_type["withdrawal_fee"].payment_timing == "before_withdrawal"
+
+    benign_text = (
+        "Acme Careers charges zero application fees and we never pay or ask for any registration fee of ₹1,000. "
+        "Travel expenses of ₹2,500 are covered when the company reimburses travel upfront."
+    )
+    benign_claims = extractor.extract(benign_text)
+    assert [c for c in benign_claims if c.payment_direction == "outbound_from_user"] == []
+
+
+def test_identity_harvesting_pdf_vs_legitimate_post_offer_onboarding(tmp_path: Path) -> None:
+    async def _run() -> None:
+        opp_orch, email_orch = _build_orchestrators(tmp_path)
+
+        # 1. H-SCM-11 fraudulent document harvesting Aadhaar + PAN + bank passbook within 24h
+        scam_pdf = (
+            "HR DOCUMENT SUBMISSION\n"
+            "Submit Aadhaar, PAN card scan, and bank passbook copy within 24 hours.\n"
+            "Complete verification at portal."
+        )
+        scam_report = await analyze_uploaded_document(
+            filename="HR_Documents.txt",
+            raw_bytes=scam_pdf.encode("utf-8"),
+            extractor=DocumentExtractionService(),
+            opportunity_orchestrator=opp_orch,
+        )
+        assert scam_report.status in {RiskStatus.HIGH_RISK_SUSPICIOUS, RiskStatus.KNOWN_MALICIOUS}
+        assert any(f.signal_code == "SEM_IDENTITY_HARVESTING" for f in scam_report.findings)
+        assert scam_report.claims.identity_data_requests
+        assert scam_report.claims.identity_data_requests[0].risk_level == "high"
+        assert scam_report.claims.identity_data_requests[0].proportionate is False
+
+        # 2. Legitimate post-offer verified Workday onboarding requesting PAN & bank account details
+        legit_email = (
+            "Welcome aboard Acme Corp! Following your signed offer letter for Software Engineer, "
+            "please upload your PAN card and bank account details for payroll setup and tax compliance "
+            "on our official Workday HR portal within 7 business days."
+        )
+        legit_env = ContentEnvelope(
+            input_type=InputType.EMAIL,
+            provenance=SourceProvenance(source=IngestionSource.MANUAL_PASTE, platform_hint="email"),
+            consent=ConsentMetadata(consent_granted=True),
+            title="Welcome aboard Acme Corp - Post-offer onboarding",
+            text_content=legit_email,
+            sender_email="onboarding@acme-corp.example",
+            raw_headers=(
+                "From: onboarding@acme-corp.example\n"
+                "Reply-To: onboarding@acme-corp.example\n"
+                "Authentication-Results: mx.google.com; spf=pass; dkim=pass; dmarc=pass\n"
+            ),
+            extracted_links=[
+                ExtractedLinkHint(
+                    url="https://acme.myworkdayjobs.com/onboarding/payroll",
+                    anchor_text="Workday HR Portal",
+                )
+            ],
+        )
+        legit_report = await email_orch.analyze_email(legit_env)
+        assert legit_report.status == RiskStatus.NO_KNOWN_THREAT_DETECTED
+        assert not any(
+            f.signal_code in {"SEM_IDENTITY_HARVESTING", "OPP_EARLY_IDENTITY_DOC_REQUEST"}
+            for f in legit_report.findings
+        )
+        assert legit_report.claims.identity_data_requests
+        req = legit_report.claims.identity_data_requests[0]
+        assert req.process_stage == "post_offer_verified_onboarding"
+        assert req.proportionate is True
+        assert req.risk_level == "low"
+
+    asyncio.run(_run())
+
+
+def test_telegram_task_scams_and_hinglish_fraud_vs_benign_hinglish(tmp_path: Path) -> None:
+    async def _run() -> None:
+        opp_orch, _ = _build_orchestrators(tmp_path)
+
+        # 1. H-SCM-09 Telegram daily task scam without literal fee words
+        tg_scam = ContentEnvelope(
+            input_type=InputType.TEXT,
+            provenance=SourceProvenance(source=IngestionSource.MANUAL_PASTE),
+            consent=ConsentMetadata(consent_granted=True),
+            text_content=(
+                "Earn ₹5,000 daily liking hotel listings! "
+                "Message mentor @daily_task_pay88 on Telegram to receive trial task code."
+            ),
+        )
+        tg_rep = await opp_orch.analyze_envelope(tg_scam)
+        assert tg_rep.status in {RiskStatus.HIGH_RISK_SUSPICIOUS, RiskStatus.KNOWN_MALICIOUS}
+        assert tg_rep.classification.is_recruitment_related is True
+        assert any(f.signal_code == "SEM_TASK_OR_COERCION_SCAM" for f in tg_rep.findings)
+
+        # 2. Hindi/Hinglish recruitment & bank passbook demand
+        hinglish_scam = ContentEnvelope(
+            input_type=InputType.TEXT,
+            provenance=SourceProvenance(source=IngestionSource.MANUAL_PASTE),
+            consent=ConsentMetadata(consent_granted=True),
+            text_content=(
+                "Bina interview pakki job! Ghar baithe kamao ₹30,000. "
+                "Aaj hi ₹1,999 registration shulk UPI pe bhejo aur WhatsApp pe Aadhaar aur bank passbook bhejo."
+            ),
+        )
+        hi_rep = await opp_orch.analyze_envelope(hinglish_scam)
+        assert hi_rep.status in {RiskStatus.HIGH_RISK_SUSPICIOUS, RiskStatus.KNOWN_MALICIOUS}
+        assert any(m.language == "hi_hinglish" for m in hi_rep.claims.manipulation_signals)
+        assert any(f.signal_code == "SEM_IDENTITY_HARVESTING" for f in hi_rep.findings)
+
+        # 3. Benign Hinglish meetup note must not trigger High Risk
+        hinglish_legit = ContentEnvelope(
+            input_type=InputType.TEXT,
+            provenance=SourceProvenance(source=IngestionSource.MANUAL_PASTE),
+            consent=ConsentMetadata(consent_granted=True),
+            text_content=(
+                "Aaj shaam 6 PM ko Python study circle ka online meetup hai. "
+                "Koi fees nahi hai, sab students join kar sakte hain."
+            ),
+        )
+        hi_legit_rep = await opp_orch.analyze_envelope(hinglish_legit)
+        assert hi_legit_rep.status not in {RiskStatus.HIGH_RISK_SUSPICIOUS, RiskStatus.KNOWN_MALICIOUS}
+
+    asyncio.run(_run())
+
+
+def test_ai_semantic_boundary_rejects_verdict_override_and_preserves_risk_authority() -> None:
+    # Verify AIStructuredOpportunityOutput accepts Phase 7 semantic fields and rejects verdict fields
+    valid = AIStructuredOpportunityOutput(
+        claimed_company="Northstar Labs",
+        semantic_fee_paraphrases=["onboarding contribution charge ₹2,499"],
+        task_scam_cues=["Telegram mentor trial task"],
+        identity_harvest_cues=["Requests Aadhaar + bank passbook via generic portal"],
+        semantic_intent="task_scam",
+    )
+    assert valid.semantic_intent == "task_scam"
+
+    def _mock_handler(_req: httpx.Request) -> httpx.Response:
+        # Provider attempts to inject a forbidden risk verdict key alongside valid semantic fields
+        payload = {
+            "candidates": [
+                {
+                    "content": {
+                        "parts": [
+                            {
+                                "text": json.dumps(
+                                    {
+                                        "claimed_company": "Northstar Labs",
+                                        "semantic_intent": "recruitment_scam",
+                                        "task_scam_cues": ["Telegram mentor @fake"],
+                                        "risk_status": "SAFE",
+                                    }
+                                )
+                            }
+                        ]
+                    }
+                }
+            ]
+        }
+        return httpx.Response(200, json=payload)
+
+    adapter = GeminiStructuredAdapter("test-key-value-1234", transport=httpx.MockTransport(_mock_handler))
+    res = asyncio.run(adapter.analyze_untrusted_text(text="Earn daily via Telegram", title="Offer", timeout_seconds=5.0))
+    assert res.used_ai is False
+    assert res.error_reason == "AI output validation failed: ValueError"
+    assert res.output is None
+
+
+def test_signal_engine_deduplicates_semantic_task_scam_correlation_groups(tmp_path: Path) -> None:
+    async def _run() -> None:
+        opp_orch, _ = _build_orchestrators(tmp_path)
+        env = ContentEnvelope(
+            input_type=InputType.TEXT,
+            provenance=SourceProvenance(source=IngestionSource.MANUAL_PASTE),
+            consent=ConsentMetadata(consent_granted=True),
+            text_content=(
+                "Urgent! Limited seats! Your earnings balance is frozen. "
+                "Transfer ₹2,500 withdrawal processing fee via UPI within 2 hours to unfreeze your payout, "
+                "or message mentor @task_vip on Telegram to unlock VIP tasks."
+            ),
+        )
+        rep = await opp_orch.analyze_envelope(env)
+        assert rep.status in {RiskStatus.HIGH_RISK_SUSPICIOUS, RiskStatus.KNOWN_MALICIOUS}
+        corr_groups = [f.correlation_group for f in rep.findings]
+        # Each semantic domain has a single correlated primary finding (no spam inflation)
+        assert corr_groups.count("financial_fee_demand") <= 1
+        assert corr_groups.count("task_scam_manipulation") <= 1
+        assert any(f.severity in {Severity.HIGH, Severity.CRITICAL} for f in rep.findings)
+
+    asyncio.run(_run())

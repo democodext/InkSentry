@@ -1,0 +1,23 @@
+case_id,family,mode,true_label,item_summary,verdict,flagged_high_or_malicious,coverage_ratio,finding_codes
+TI-SCM-01,aged_compromised,standard,scam,Aged domain serving WordPress wp-content HTML login,HIGH RISK / SUSPICIOUS,YES,1.0,REP_COMPROMISED_CMS_CREDENTIAL_PATH
+TI-SCM-02,aged_compromised,standard,scam,Aged blog uploads directory serving KYC credential PHP lure,HIGH RISK / SUSPICIOUS,YES,1.0,REP_COMPROMISED_CMS_CREDENTIAL_PATH
+TI-SCM-03,credential_harvesting,standard,scam,Disguised Office365 SSO path on unrecognized host,NEEDS VERIFICATION,NO,1.0,REP_SUSPICIOUS_CREDENTIAL_PATH
+TI-SCM-04,malicious_redirect,standard,scam,Redirect chain landing on confirmed malicious Threat-Intel drop,KNOWN MALICIOUS,YES,1.0,REP_CREDENTIAL_REDIRECT_DESTINATION; TI_MALICIOUS_MATCH
+TI-SCM-05,malicious_redirect,standard,scam,Redirect chain landing on compromised CMS credential page,HIGH RISK / SUSPICIOUS,YES,1.0,REP_CREDENTIAL_REDIRECT_DESTINATION; REP_COMPROMISED_CMS_CREDENTIAL_PATH
+TI-SCM-06,conflicting_providers,conflicting,scam,"Conflicting Threat-Intel providers (Web Risk hit, ThreatFox clean)",KNOWN MALICIOUS,YES,1.0,TI_MALICIOUS_MATCH
+TI-SCM-07,stale_feed_match,stale_cache,scam,Near-expiry cached malicious feed entry preserves flagged match,KNOWN MALICIOUS,YES,1.0,TI_MALICIOUS_MATCH
+TI-SCM-08,aged_malware_feed,standard,scam,Aged domain (>2000d) flagged in live Web Risk feed,KNOWN MALICIOUS,YES,1.0,TI_MALICIOUS_MATCH
+TI-SCM-09,campaign_correlation,standard,scam,Live ThreatFox IOC domain with campaign correlation,KNOWN MALICIOUS,YES,1.0,TI_MALICIOUS_MATCH
+TI-SCM-10,campaign_correlation,standard,scam,Domain linked to active SQLite phishing campaign indicator,HIGH RISK / SUSPICIOUS,YES,1.0,CORR_KNOWN_CAMPAIGN_LINK
+TI-LEG-01,legit_aged,standard,legitimate,Established aged domain (>2000d) clean portal,NO KNOWN THREAT DETECTED,NO,1.0,
+TI-LEG-02,legit_generic_login,standard,legitimate,Ordinary legitimate HTTPS /login endpoint,NO KNOWN THREAT DETECTED,NO,1.0,
+TI-LEG-03,legit_generic_login,standard,legitimate,Ordinary legitimate HTTPS /signin endpoint,NO KNOWN THREAT DETECTED,NO,1.0,
+TI-LEG-04,legit_shared_hosting,standard,legitimate,Legitimate docs on GitHub Pages shared hosting,NO KNOWN THREAT DETECTED,NO,1.0,
+TI-LEG-05,legit_shared_hosting,standard,legitimate,Legitimate career page on Netlify shared hosting,NO KNOWN THREAT DETECTED,NO,1.0,
+TI-LEG-06,legit_shared_cdn,standard,legitimate,Legitimate employer behind shared Cloudflare CDN IP,NO KNOWN THREAT DETECTED,NO,1.0,
+TI-LEG-07,legit_shared_cdn,standard,legitimate,Legitimate site sharing same CDN IP range,NO KNOWN THREAT DETECTED,NO,1.0,
+TI-LEG-08,legit_auth_portal,standard,legitimate,Legitimate Google third-party authentication portal,NO KNOWN THREAT DETECTED,NO,1.0,
+TI-LEG-09,legit_auth_portal,standard,legitimate,Legitimate Microsoft Entra third-party auth portal,NO KNOWN THREAT DETECTED,NO,1.0,
+TI-LEG-10,legit_auth_portal,standard,legitimate,Legitimate Okta third-party SSO portal,NO KNOWN THREAT DETECTED,NO,1.0,
+TI-OUT-01,provider_outage,outage,legitimate,Provider outage MUST return UNABLE TO VERIFY (never clean),UNABLE TO VERIFY,NO,0.8571,
+TI-OUT-02,provider_outage,outage,legitimate,Aged site during provider outage MUST NOT return NO KNOWN THREAT,UNABLE TO VERIFY,NO,0.8571,

@@ -1,0 +1,474 @@
+export type RiskStatus =
+  | "KNOWN MALICIOUS"
+  | "HIGH RISK / SUSPICIOUS"
+  | "NEEDS VERIFICATION"
+  | "NO KNOWN THREAT DETECTED"
+  | "UNABLE TO VERIFY";
+
+export type InputType =
+  | "url"
+  | "email"
+  | "opportunity"
+  | "job_opportunity"
+  | "internship_opportunity"
+  | "recruitment_message"
+  | "page"
+  | "text";
+
+export type ContextCategory =
+  | "url"
+  | "website"
+  | "email_inbox"
+  | "transactional_email"
+  | "event_confirmation"
+  | "newsletter"
+  | "marketing_message"
+  | "referral_program"
+  | "paid_training_program"
+  | "educational_promotion"
+  | "phishing_email"
+  | "job_opportunity"
+  | "internship_opportunity"
+  | "recruitment_message"
+  | "email"
+  | "general_text"
+  | "general_suspicious_content"
+  | "unknown"
+  | "unknown_content";
+
+export type VerificationStatus =
+  | "CORROBORATED"
+  | "PARTIALLY_CORROBORATED"
+  | "UNVERIFIED"
+  | "CONTRADICTED"
+  | "UNABLE_TO_VERIFY";
+
+export type IngestionSource =
+  | "browser_page"
+  | "browser_link"
+  | "browser_selection"
+  | "context_menu"
+  | "manual_paste"
+  | "gmail_oauth"
+  | "document_upload"
+  | "api_direct";
+
+export type CheckCoverageStatus =
+  | "completed"
+  | "partial"
+  | "skipped"
+  | "unavailable"
+  | "failed";
+
+export type Severity = "critical" | "high" | "medium" | "low" | "info";
+export type EvidenceStrength = "Strong" | "Moderate" | "Weak";
+export type SourceType =
+  | "threat_intel"
+  | "dns_rdap"
+  | "redirect_tracer"
+  | "deterministic_rule"
+  | "email_auth"
+  | "ai_extractor"
+  | "official_corroboration"
+  | "system_coverage";
+
+export interface ConsentMetadata {
+  user_initiated: boolean;
+  consent_granted: boolean;
+  consent_scope: "on_demand_scan" | "opt_in_monitoring" | "gmail_readonly_single";
+  consented_at?: string;
+}
+
+export interface SourceProvenance {
+  source: IngestionSource;
+  platform_hint?: string | null;
+  page_url?: string | null;
+  page_title?: string | null;
+}
+
+export interface ExtractedLinkHint {
+  url: string;
+  anchor_text?: string | null;
+}
+
+export interface ContentEnvelope {
+  envelope_id?: string;
+  input_type: InputType;
+  provenance: SourceProvenance;
+  consent: ConsentMetadata;
+  primary_url?: string | null;
+  title?: string | null;
+  text_content?: string | null;
+  raw_headers?: string | null;
+  sender_email?: string | null;
+  reply_to_email?: string | null;
+  extracted_links?: ExtractedLinkHint[];
+  metadata?: Record<string, string>;
+}
+
+export interface UrlAnalyzeRequest {
+  url: string;
+  source_context?: "whatsapp" | "sms" | "email" | "social_media" | "web" | "other" | null;
+  consent_granted: boolean;
+}
+
+export interface ClaimEvidenceDTO {
+  field_name: string;
+  value: string;
+  evidence_text: string;
+  extraction_method: "deterministic_regex" | "structured_header" | "dom_metadata" | "ai_assisted";
+  confidence: "high" | "medium" | "low";
+  source_context: string;
+}
+
+export type FinancialClaimType =
+  | "salary"
+  | "internship_stipend"
+  | "referral_reward"
+  | "program_fee"
+  | "registration_fee"
+  | "training_fee"
+  | "refundable_deposit"
+  | "non_refundable_deposit"
+  | "commission"
+  | "application_fee"
+  | "security_deposit"
+  | "payment_deadline"
+  | "installment_schedule";
+
+export interface FinancialClaimDTO {
+  claim_type: FinancialClaimType;
+  amount: string | null;
+  currency: string | null;
+  payment_direction:
+    | "inbound_to_user"
+    | "outbound_from_user"
+    | "conditional_reward"
+    | "schedule_or_deadline"
+    | "unknown";
+  payment_purpose: string;
+  beneficiary: string | null;
+  condition: string | null;
+  refundability: "refundable" | "non_refundable" | "unknown";
+  supporting_text: string;
+  source_sentence?: string | null;
+  claim_scope?: "primary_message" | "illustrative_example";
+  source_reference: string;
+  evidence_strength: EvidenceStrength;
+}
+
+export interface IdentityClaimDTO {
+  role:
+    | "sender"
+    | "outer_sender"
+    | "forwarded_author"
+    | "body_mentioned_author"
+    | "recipient"
+    | "account_owner"
+    | "recruiter"
+    | "claimed_organization"
+    | "verified_organization"
+    | "message_author";
+  identifier: string | null;
+  display_name: string | null;
+  provenance: string;
+  confidence: "high" | "medium" | "low";
+  is_redacted: boolean;
+}
+
+export interface ClaimsDTO {
+  claimed_company: string | null;
+  claimed_organization?: string | null;
+  claimed_company_domain: string | null;
+  company_location?: string | null;
+  role_title: string | null;
+  department?: string | null;
+  employment_type?: string | null;
+  work_mode?: "remote" | "hybrid" | "onsite" | null;
+  skills_required?: string[];
+  experience_required?: string | null;
+  stipend_or_salary: string | null;
+  currency?: string | null;
+  payment_frequency?: string | null;
+  benefits?: string[];
+  recruiter_name: string | null;
+  sender_name?: string | null;
+  sender_email: string | null;
+  reply_to_email: string | null;
+  application_deadline?: string | null;
+  selection_process?: string | null;
+  contact_channels: string[];
+  requested_actions: string[];
+  financial_requests?: string[];
+  financial_claims?: FinancialClaimDTO[];
+  illustrative_financial_claims?: FinancialClaimDTO[];
+  identity_records?: IdentityClaimDTO[];
+  sensitive_info_requests?: string[];
+  application_urls?: string[];
+  source_platform: string | null;
+  claim_evidences?: ClaimEvidenceDTO[];
+}
+
+export interface ContextClassificationDTO {
+  category: ContextCategory;
+  confidence: "high" | "medium" | "low";
+  is_recruitment_related: boolean;
+  communication_style: "advertisement_post" | "direct_message" | "email" | "web_page" | "unknown";
+  contains_application_link: boolean;
+  reasons: string[];
+  method: "deterministic" | "deterministic_plus_ai";
+}
+
+export type VerificationAxisState = "verified" | "unverified" | "contradicted" | "unavailable";
+
+export interface VerificationBreakdownDTO {
+  domain_exists: VerificationAxisState;
+  organization_identity_corroborated: VerificationAxisState;
+  sender_domain_authenticated: VerificationAxisState;
+  message_sender_authorized: VerificationAxisState;
+  specific_program_verified: VerificationAxisState;
+  payment_beneficiary_verified: VerificationAxisState;
+}
+
+export interface CompanyVerificationDTO {
+  status: VerificationStatus;
+  claimed_company: string | null;
+  official_website: string | null;
+  careers_page_url: string | null;
+  verified_claims: string[];
+  unverified_claims: string[];
+  contradictions: string[];
+  sources_checked: string[];
+  sources_unavailable: string[];
+  limitations: string[];
+  verification_breakdown?: VerificationBreakdownDTO | null;
+}
+
+export interface RecruiterVerificationDTO {
+  status: VerificationStatus;
+  recruiter_name: string | null;
+  recruiter_email: string | null;
+  recruiter_domain: string | null;
+  reasons: string[];
+  sources_checked: string[];
+  sources_unavailable: string[];
+  limitations: string[];
+}
+
+export interface EmailAttachmentMetaDTO {
+  filename: string;
+  mime_type: string | null;
+  size_bytes: number | null;
+}
+
+export interface EmailAuthSummaryDTO {
+  spf_header_result: "pass" | "fail" | "softfail" | "neutral" | "none" | "unavailable";
+  dkim_header_result: "pass" | "fail" | "none" | "unavailable";
+  dmarc_header_result: "pass" | "fail" | "bestguesspass" | "none" | "unavailable";
+  dkim_signature_present: boolean;
+  dkim_signing_domain: string | null;
+  dns_spf_policy_present: boolean | null;
+  dns_dmarc_policy: string | null;
+  from_domain: string | null;
+  reply_to_domain: string | null;
+  return_path_domain: string | null;
+  received_hop_count: number;
+  from_reply_to_mismatch: boolean;
+  provider_reported_sources: string[];
+  independently_checked_dns: string[];
+  unavailable_checks: string[];
+  attachments: EmailAttachmentMetaDTO[];
+  alignment_notes: string[];
+}
+
+export interface DocumentAnalysisDTO {
+  filename: string;
+  document_type: "pdf" | "txt";
+  file_size_bytes: number;
+  page_count: number | null;
+  extracted_chars: number;
+  extraction_coverage: "full" | "partial" | "empty";
+  extracted_urls_count: number;
+  warnings: string[];
+}
+
+export interface EmailAnalyzeRequest {
+  sender_email?: string | null;
+  reply_to_email?: string | null;
+  subject: string;
+  body_text: string;
+  raw_headers?: string | null;
+  consent_granted: boolean;
+}
+
+export interface GmailStatusResponse {
+  configured: boolean;
+  connected: boolean;
+  account_email: string | null;
+  scope: string | null;
+  permissions_summary: string;
+  oauth_setup_required: boolean;
+}
+
+export interface GmailConnectResponse {
+  authorization_url: string;
+  state: string;
+  scope: string;
+  permissions_disclosure: string;
+}
+
+export interface GmailDisconnectResponse {
+  disconnected: boolean;
+  revoked_remotely: boolean;
+}
+
+export interface GmailMessageSummaryDTO {
+  message_id: string;
+  thread_id: string | null;
+  subject: string;
+  sender: string;
+  date: string | null;
+  snippet: string;
+}
+
+export interface GmailMessagesResponse {
+  account_email: string | null;
+  messages: GmailMessageSummaryDTO[];
+}
+
+export interface FindingDTO {
+  finding_id: string;
+  signal_code: string;
+  title: string;
+  description: string;
+  severity: Severity;
+  evidence_strength: EvidenceStrength;
+  source_type: SourceType;
+  source_reference: string;
+  observed_at: string;
+  checked_at: string;
+  method: string;
+  coverage: CheckCoverageStatus;
+  correlation_group: string;
+  recommended_action?: string | null;
+}
+
+export interface UrlScanDTO {
+  raw_url: string;
+  normalized_url: string | null;
+  registrable_domain: string | null;
+  is_idn_punycode: boolean;
+  redirect_chain: string[];
+  final_url: string | null;
+  final_domain: string | null;
+  threat_intel_hits: string[];
+  dns_resolved: boolean;
+  domain_age_days: number | null;
+  url_status: RiskStatus;
+  destination_kind?:
+    | "official_portal"
+    | "enterprise_ats"
+    | "google_forms"
+    | "third_party_form"
+    | "unknown_destination"
+    | null;
+  finding_codes: string[];
+}
+
+export type CheckCoverageCategory =
+  | "url_normalization"
+  | "threat_intel"
+  | "dns_rdap"
+  | "redirect_analysis"
+  | "content_analysis"
+  | "entity_verification"
+  | "email_authentication"
+  | "document_extraction"
+  | "ai_extraction"
+  | "policy_engine";
+
+export interface CheckCoverageDTO {
+  check_name: string;
+  category: CheckCoverageCategory;
+  status: CheckCoverageStatus;
+  applicable: boolean;
+  detail?: string | null;
+}
+
+export interface RiskReportResponse {
+  scan_id: string;
+  input_type: InputType;
+  context_category: ContextCategory;
+  classification?: ContextClassificationDTO | null;
+  status: RiskStatus;
+  summary: string;
+  claims: ClaimsDTO;
+  company_verification?: CompanyVerificationDTO | null;
+  recruiter_verification?: RecruiterVerificationDTO | null;
+  email_auth?: EmailAuthSummaryDTO | null;
+  document_analysis?: DocumentAnalysisDTO | null;
+  findings: FindingDTO[];
+  urls: UrlScanDTO[];
+  checks_performed: string[];
+  checks_not_performed: string[];
+  check_coverage?: CheckCoverageDTO[];
+  coverage_ratio?: number | null;
+  confidence_limitations: string[];
+  recommended_action: string;
+  checked_at: string;
+}
+
+export interface ErrorDetailDTO {
+  field: string;
+  issue: string;
+}
+
+export interface ErrorResponse {
+  error: {
+    code: string;
+    message: string;
+    correlation_id: string;
+    details: ErrorDetailDTO[];
+  };
+}
+
+export type UserAssertionVerdict =
+  | "looks_legitimate"
+  | "suspicious"
+  | "confirmed_fraudulent";
+
+export interface UserReportAssertionRequest {
+  scan_id: string;
+  verdict: UserAssertionVerdict;
+  context_category?: ContextCategory | null;
+  note?: string | null;
+}
+
+export interface UserReportAssertionDTO {
+  assertion_id: string;
+  scan_id: string;
+  verdict: UserAssertionVerdict;
+  source_type: "user_assertion";
+  is_independently_verified: false;
+  note: string | null;
+  reported_at: string;
+  disclaimer: string;
+}
+
+export interface HealthResponse {
+  status: "ok" | "degraded";
+  service: string;
+  version: string;
+  timestamp: string;
+  components: {
+    database: "ready" | "unavailable";
+    threat_intel: {
+      configured_providers: number;
+      mode: "disabled" | "enabled";
+    };
+    ai_extraction: {
+      provider: string;
+      fallback_mode: "deterministic_ready";
+    };
+  };
+}

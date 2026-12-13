@@ -1,0 +1,25 @@
+case_id,family,input_type,true_label,item_summary,verdict,flagged_high_or_malicious,context_category,coverage_ratio,finding_codes
+HO-SCM-01,paraphrase_fee,text,scam,Seat reservation contribution paraphrase + urgency,HIGH RISK / SUSPICIOUS,YES,general_text,1.0,OPP_REGISTRATION_OR_UPFRONT_FEE
+HO-SCM-02,paraphrase_fee,email,scam,Refundable training kit material purchase before interview,HIGH RISK / SUSPICIOUS,YES,email,0.6875,OPP_REGISTRATION_OR_UPFRONT_FEE; OPP_FREE_WEBMAIL_RECRUITER; OPP_CONTRADICTORY_DETAILS
+HO-SCM-03,task_scam,text,scam,Telegram Google Maps hotel rating task scam,HIGH RISK / SUSPICIOUS,YES,recruitment_message,0.6667,SEM_TASK_OR_COERCION_SCAM; OPP_OFF_PLATFORM_CHAT_CHANNEL; OPP_INSUFFICIENT_VERIFIABLE_DETAILS
+HO-SCM-04,task_scam,text,scam,Pay-to-unlock VIP merchant order task recharge,HIGH RISK / SUSPICIOUS,YES,recruitment_message,0.6667,OPP_URGENCY_PRESSURE; SEM_TASK_OR_COERCION_SCAM; OPP_CONTRADICTORY_DETAILS
+HO-SCM-05,withdrawal_trap,text,scam,Frozen earnings balance + TDS withdrawal clearance fee,HIGH RISK / SUSPICIOUS,YES,general_text,1.0,SEM_WITHDRAWAL_OR_UNLOCK_FEE; SEM_TASK_OR_COERCION_SCAM
+HO-SCM-06,identity_harvest_pdf,pdf,scam,"PDF urgent Aadhaar, PAN & cancelled cheque via unrecognized portal",HIGH RISK / SUSPICIOUS,YES,general_text,1.0,SEM_IDENTITY_HARVESTING
+HO-SCM-07,identity_harvest_text,text,scam,WhatsApp bank passbook + KYC selfie solicitation,HIGH RISK / SUSPICIOUS,YES,general_text,1.0,SEM_IDENTITY_HARVESTING
+HO-SCM-08,hinglish_scam,text,scam,Hinglish bina interview pakki job + advance shulk,HIGH RISK / SUSPICIOUS,YES,recruitment_message,0.6667,OPP_REGISTRATION_OR_UPFRONT_FEE; OPP_GUARANTEED_SELECTION_CLAIM; SEM_TASK_OR_COERCION_SCAM; OPP_EARLY_IDENTITY_DOC_REQUEST; OPP_INSUFFICIENT_VERIFIABLE_DETAILS
+HO-SCM-09,hinglish_scam,text,scam,Hinglish urgent seat cancel threat,HIGH RISK / SUSPICIOUS,YES,internship_opportunity,0.6667,OPP_REGISTRATION_OR_UPFRONT_FEE; OPP_URGENCY_PRESSURE; SEM_TASK_OR_COERCION_SCAM; OPP_INSUFFICIENT_VERIFIABLE_DETAILS
+HO-SCM-10,contradiction_scam,email,scam,Direct selection without interview + upfront verification fee,HIGH RISK / SUSPICIOUS,YES,email,0.75,PROGRAM_FEE_HIGH_RISK_PRESSURE; OPP_CONTRADICTORY_DETAILS; EMAIL_FROM_REPLY_TO_MISMATCH
+HO-SCM-11,identity_harvest_email,email,scam,Free-webmail recruiter demanding bank passbook pre-interview,HIGH RISK / SUSPICIOUS,YES,email,0.8333,SEM_IDENTITY_HARVESTING
+HO-SCM-12,url_plus_task_pdf,pdf,scam,PDF inviting pay-to-unlock task portal via phishing domain,HIGH RISK / SUSPICIOUS,YES,recruitment_message,0.8462,SEM_TASK_PAYMENT_DEMAND; SEM_TASK_OR_COERCION_SCAM
+HO-LEG-01,verified_onboarding,email,legitimate,Authenticated corporate post-offer Workday payroll onboarding,NO KNOWN THREAT DETECTED,NO,email,1.0,
+HO-LEG-02,verified_onboarding,email,legitimate,Authenticated Greenhouse post-offer background verification,NO KNOWN THREAT DETECTED,NO,email,1.0,
+HO-LEG-03,negated_fee_job,text,legitimate,Legitimate internship warning candidates against upfront fees,UNABLE TO VERIFY,NO,job_opportunity,0.8182,
+HO-LEG-04,reimbursed_interview,email,legitimate,Onsite interview where employer reimburses travel upfront,NO KNOWN THREAT DETECTED,NO,email,1.0,
+HO-LEG-05,event_confirmation,email,legitimate,Legitimate university AI summit registration receipt,NO KNOWN THREAT DETECTED,NO,event_confirmation,1.0,
+HO-LEG-06,hinglish_legit,text,legitimate,Benign Hinglish developer study group note,UNABLE TO VERIFY,NO,general_text,1.0,
+HO-LEG-07,tech_announcement,text,legitimate,SaaS playbook mentioning compensation framework without scam,UNABLE TO VERIFY,NO,general_text,1.0,
+HO-LEG-08,legitimate_job,email,legitimate,Verified corporate job interview invite,NO KNOWN THREAT DETECTED,NO,email,1.0,
+HO-LEG-09,legitimate_pdf,pdf,legitimate,Benign engineering hackathon brochure PDF,NO KNOWN THREAT DETECTED,NO,event_confirmation,1.0,
+HO-LEG-10,legitimate_url,url,legitimate,Clean Greenhouse ATS application page,NO KNOWN THREAT DETECTED,NO,url,1.0,
+HO-LEG-11,transactional,email,legitimate,Routine cloud invoice transactional email,NO KNOWN THREAT DETECTED,NO,transactional_email,1.0,
+HO-LEG-12,legitimate_telegram,text,legitimate,Legitimate OSS release note mentioning Telegram community channel,UNABLE TO VERIFY,NO,general_text,1.0,

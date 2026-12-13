@@ -1,0 +1,102 @@
+{
+  "checkpoint": "phase8_complete",
+  "created_at": "2026-12-13T02:41:20.953226+00:00",
+  "verified_tests": {
+    "backend_pytest": "195 passed in 16.81s",
+    "extension_typecheck": "passed (0 errors)",
+    "extension_vitest": "40 passed across 4 files",
+    "extension_build": "passed"
+  },
+  "files": [
+    {
+      "path": "backend/app/schemas/responses.py",
+      "bytes": 23172,
+      "sha256": "7ecf2715ac509a4c52ddc9c06ccefe096ed4aef59c28e8e9807663745693e6a1"
+    },
+    {
+      "path": "backend/app/opportunity_intel/brand_intelligence.py",
+      "bytes": 26774,
+      "sha256": "b586bb505f5b4f77490d9b4e346dd8c342d2be05a0451a08fed11de89608d657"
+    },
+    {
+      "path": "backend/app/opportunity_intel/company_verification.py",
+      "bytes": 20725,
+      "sha256": "217b74bbdb9eb1df18119f192b7182415715e1c524a048fa9197b6f1ccc12c6f"
+    },
+    {
+      "path": "backend/app/opportunity_intel/recruiter_verification.py",
+      "bytes": 12050,
+      "sha256": "6559db0b2afaf0f3d7e02382726a39d467ae0ff55f2c951fdfd02b84b2c26eb2"
+    },
+    {
+      "path": "backend/app/opportunity_intel/signal_engine.py",
+      "bytes": 47917,
+      "sha256": "3cb764d0874803cb9bc192ca10af02076a3aee5185ae498f1a8fd27d3fc0dd9b"
+    },
+    {
+      "path": "backend/app/services/url_normalization.py",
+      "bytes": 20143,
+      "sha256": "b162843c9741648def8a7abd54e64d45d820e30ae2c0eef1d9f3da91ba01a735"
+    },
+    {
+      "path": "backend/app/services/domain_dns.py",
+      "bytes": 14296,
+      "sha256": "9e78b1187a441e2cc0b0e0e2b5348bf3654563ba62c91e92a7382f26992bb610"
+    },
+    {
+      "path": "backend/app/orchestrators/url_pipeline.py",
+      "bytes": 22778,
+      "sha256": "e3d78a2023465b3266ba955463b2f45efebcd2bcf348a4c5f46b850a6998f254"
+    },
+    {
+      "path": "backend/app/orchestrators/opportunity_pipeline.py",
+      "bytes": 24150,
+      "sha256": "518fdf753df4e6707491ce471dde786f53864cf25f6c4052fd02f66dfd98898c"
+    },
+    {
+      "path": "backend/app/classification/context_classifier.py",
+      "bytes": 26750,
+      "sha256": "2f27cf381badfd8a9e97b3b3f6ff865d078611592c6a9e7adf697a1f25c1f335"
+    },
+    {
+      "path": "backend/app/extraction/opportunity_extractor.py",
+      "bytes": 45527,
+      "sha256": "3ad666c0869e83bdbdd14b9ec301ab9b3a1ab606167f2577da6bbe5d099e0dab"
+    },
+    {
+      "path": "backend/tests/test_phase8_brand_identity.py",
+      "bytes": 15687,
+      "sha256": "37c2d8060e003029a78fd847908f85718446fd510dc73f4f067326e3e085c2dc"
+    },
+    {
+      "path": "extension/src/types/api.ts",
+      "bytes": 14259,
+      "sha256": "c4aa9979c19ddda028aac3c0cd073b4b6eb0cbdfd791af714a47e66883da20c9"
+    },
+    {
+      "path": "evaluation/heldout_phase8_identity.py",
+      "bytes": 18367,
+      "sha256": "68dee72f82824f284b3f05555a0657663f5b1e2d2aa9d6feadc092bd8a98a6f8"
+    },
+    {
+      "path": "evaluation/reports/phase8_after_summary.json",
+      "bytes": 11162,
+      "sha256": "cbe3ea6c2c85874d1038740205f0376e9a3a31f74495ba51f66b076f6b47bd57"
+    },
+    {
+      "path": "evaluation/reports/phase8_after_results.csv",
+      "bytes": 18476,
+      "sha256": "97e65faacbf76e42d37e8c46ff1fafbcf37b94823e65fe962cfb41be7e25b54b"
+    },
+    {
+      "path": "evaluation/reports/phase8_heldout_summary.json",
+      "bytes": 12867,
+      "sha256": "db1df29ac01378b847058144d996e1f9a46500337960ded91d64b09ebca1015b"
+    },
+    {
+      "path": "evaluation/reports/phase8_heldout_results.csv",
+      "bytes": 3244,
+      "sha256": "a81a798b51f27ce3c79b58c873058b5bcc097bd83833436579b2ae4104fa1037"
+    }
+  ]
+}

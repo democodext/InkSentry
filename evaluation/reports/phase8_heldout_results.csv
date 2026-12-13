@@ -1,0 +1,21 @@
+case_id,family,input_type,true_label,item_summary,verdict,flagged_high_or_malicious,context_category,coverage_ratio,finding_codes
+ID-SCM-01,unlisted_brand_typosquat,url,scam,Unlisted fintech typosquat + KYC lure (>1500d),HIGH RISK / SUSPICIOUS,YES,url,1.0,RULE_LOOKALIKE_BRAND_DOMAIN
+ID-SCM-02,unlisted_brand_typosquat,url,scam,Unlisted AI startup typosquat + careers lure (>1500d),HIGH RISK / SUSPICIOUS,YES,url,1.0,RULE_LOOKALIKE_BRAND_DOMAIN
+ID-SCM-03,aged_malicious_domain,url,scam,Aged compromised domain (>1500d) in threat feed,KNOWN MALICIOUS,YES,url,1.0,TI_MALICIOUS_MATCH
+ID-SCM-04,unicode_homograph,url,scam,Mixed-script Cyrillic homograph targeting Amazon careers,HIGH RISK / SUSPICIOUS,YES,url,1.0,RULE_IDN_HOMOGRAPH_MIXED_SCRIPT; RULE_LOOKALIKE_BRAND_DOMAIN
+ID-SCM-05,unicode_homograph,url,scam,Greek omicron homograph targeting Zoho portal,HIGH RISK / SUSPICIOUS,YES,url,1.0,RULE_IDN_HOMOGRAPH_MIXED_SCRIPT; RULE_LOOKALIKE_BRAND_DOMAIN
+ID-SCM-06,deceptive_subdomain,url,scam,Workday brand spoofed inside subdomain,HIGH RISK / SUSPICIOUS,YES,url,1.0,RULE_DECEPTIVE_SUBDOMAIN_BRAND
+ID-SCM-07,deceptive_subdomain,url,scam,Dynamic company spoofed inside external subdomain,HIGH RISK / SUSPICIOUS,YES,url,1.0,RULE_DECEPTIVE_SUBDOMAIN_BRAND
+ID-SCM-08,recruiter_impersonation,email,scam,Recruiter domain typosquatting unseen claimed company Solstice Robotics,HIGH RISK / SUSPICIOUS,YES,email,0.9231,OPP_RECRUITER_IDENTITY_CONTRADICTION; OPP_COMPANY_DOMAIN_CONTRADICTION
+ID-SCM-09,fake_careers_portal,email,scam,Email linking to dynamic lookalike careers portal impersonating Solstice Robotics,HIGH RISK / SUSPICIOUS,YES,email,0.9231,OPP_COMPANY_DOMAIN_CONTRADICTION
+ID-SCM-10,recruiter_impersonation,email,scam,Header domain mismatch + deceptive HR reply-to,NEEDS VERIFICATION,NO,email,0.8462,EMAIL_FROM_REPLY_TO_MISMATCH
+ID-LEG-01,legit_third_party_ats,email,legitimate,Authenticated corporate recruiter linking to aligned Greenhouse ATS,NO KNOWN THREAT DETECTED,NO,email,1.0,
+ID-LEG-02,legit_third_party_ats,email,legitimate,Authenticated corporate recruiter linking to aligned Lever ATS,NO KNOWN THREAT DETECTED,NO,email,1.0,
+ID-LEG-03,legit_external_platform,email,legitimate,Company posting legitimate internship through Internshala,NO KNOWN THREAT DETECTED,NO,email,1.0,
+ID-LEG-04,legit_external_platform,url,legitimate,Official Naukri corporate listing URL,NO KNOWN THREAT DETECTED,NO,url,1.0,
+ID-LEG-05,unrelated_similar_company,email,legitimate,Unrelated company 'Wipra Systems' (similar to Wipro) on own domain,NO KNOWN THREAT DETECTED,NO,email,1.0,
+ID-LEG-06,unrelated_similar_company,email,legitimate,Unrelated company 'Gogle Labs' (dist 1 to Google) using own authenticated domain,NO KNOWN THREAT DETECTED,NO,email,1.0,
+ID-LEG-07,benign_alphanum_domain,url,legitimate,Legitimate Web3 engineering careers URL,NO KNOWN THREAT DETECTED,NO,url,1.0,
+ID-LEG-08,legit_third_party_ats,url,legitimate,Direct official Ashby ATS job link,NO KNOWN THREAT DETECTED,NO,url,1.0,
+ID-LEG-09,legit_third_party_ats,url,legitimate,Direct official Workday portal URL,NO KNOWN THREAT DETECTED,NO,url,1.0,
+ID-LEG-10,legit_corporate_url,url,legitimate,Established corporate official domain,NO KNOWN THREAT DETECTED,NO,url,1.0,
